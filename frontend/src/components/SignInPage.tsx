@@ -95,9 +95,12 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
               e.preventDefault();
               onBack();
             }}
-            className="text-[14px] font-bold leading-[1.5] text-cream/65 transition-colors duration-200 hover:text-cream"
+            className="group -mx-3 inline-flex min-h-11 items-center gap-1.5 rounded-[4px] px-3 text-[14px] font-bold leading-[1.5] text-cream/65 transition-colors duration-200 hover:text-cream"
           >
-            ← Beranda
+            <span aria-hidden="true" className="transition-transform duration-200 ease-out group-hover:-translate-x-1">
+              ←
+            </span>
+            Beranda
           </a>
         </div>
 
@@ -162,39 +165,38 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
           </fieldset>
 
           {sample.length > 0 && (
-            <p className="text-[13px] leading-5 text-cream/45">
-              Contoh ID:{" "}
-              {sample.map((id, i) => (
-                <span key={id}>
-                  {i > 0 && " · "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRaw(String(id));
-                      setLocalError(null);
-                      input.current?.focus();
-                    }}
-                    className="font-bold text-cream/75 underline-offset-4 transition-colors hover:text-cream hover:underline"
-                  >
-                    {id}
-                  </button>
-                </span>
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px] leading-5 text-cream/45">
+              <span className="mr-1">Contoh ID:</span>
+              {sample.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setRaw(String(id));
+                    setLocalError(null);
+                    input.current?.focus();
+                  }}
+                  aria-label={`Isi user ID ${id}`}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[4px] px-2 font-bold text-cream/75 transition-[color,background-color] duration-200 hover:bg-cream/8 hover:text-cream active:bg-cream/12"
+                >
+                  {id}
+                </button>
               ))}
-            </p>
+            </div>
           )}
 
           <Button type="submit" loading={loading} disabled={loading} className="w-full">
             {loading ? "Menyusun rekomendasi…" : "Sign in"}
           </Button>
 
-          <p className="flex gap-1.5 text-[14px] leading-[1.5]">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-[14px] leading-[1.5]">
             <span className="text-cream/65">Belum tahu ID-mu?</span>
             {sample[0] !== undefined && (
               <button
                 type="button"
                 onClick={() => onSubmit(sample[0], k)}
                 disabled={loading}
-                className="font-bold text-cream hover:underline disabled:opacity-60"
+                className="inline-flex min-h-11 items-center font-bold text-cream underline-offset-4 decoration-cream/40 transition-[text-decoration-color] duration-200 hover:underline hover:decoration-cream disabled:opacity-60"
               >
                 Coba user {sample[0]}
               </button>

@@ -1,12 +1,13 @@
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { HERO_FEATURED, HERO_WALL, ROW_PALETTES, WALL_PALETTES } from "../design";
-import { joinMeta, movieTitle, rating } from "../format";
-import { useParallax } from "../hooks";
-import type { RecommendationResponse } from "../types";
+import { joinMeta, movieTitle, rating, thousands } from "../format";
+import { useParallax, usePointerParallax } from "../hooks";
+import type { Movie, RecommendationResponse, ShowcaseResponse } from "../types";
 import { Button, Eyebrow, Poster } from "./ui";
 
 interface Props {
   result: RecommendationResponse | null;
+  showcase: ShowcaseResponse | null;
   nClusters: number | null;
   onSignIn: () => void;
   onChangeUser: () => void;
@@ -34,7 +35,14 @@ function headlineSize(title: string): string {
   return "text-[clamp(32px,3.6vw,48px)] leading-[1.1] tracking-[-1px]";
 }
 
-export function Hero({ result, nClusters, onSignIn, onChangeUser }: Props) {
+export function Hero({ result, showcase, nClusters, onSignIn, onChangeUser }: Props) {
+  const section = useRef<HTMLElement>(null);
+  const p1 = useRef<HTMLDivElement>(null);
+  const p2 = useRef<HTMLDivElement>(null);
+  usePointerParallax(section, [
+    [p1, -10],
+    [p2, 22],
+  ]);
   const l0 = useRef<HTMLDivElement>(null);
   const l1 = useRef<HTMLDivElement>(null);
   const l2 = useRef<HTMLDivElement>(null);
@@ -49,22 +57,28 @@ export function Hero({ result, nClusters, onSignIn, onChangeUser }: Props) {
     880,
   );
 
-  // Hero memakai film teratas yang judulnya tersedia; "Film #id" tidak layak jadi headline.
+  // Sesudah login: rekomendasi teratas yang judulnya tersedia ("Film #id" tidak layak jadi headline).
+  // Sebelum login: film yang paling banyak dirating di dataset, dengan poster TMDB asli.
+  const popular = showcase?.most_watched.filter((m) => m.title?.trim()) ?? [];
   const top = result ? (result.items.find((m) => m.title?.trim()) ?? result.items[0] ?? null) : null;
-  const featured = result
-    ? [result.items[1], result.items[2], result.items[0]].map((m, i) =>
-        m
-          ? {
-              title: movieTitle(m),
-              meta: joinMeta(m.release_year, `prediksi ★ ${rating(m.predicted_rating)}`),
-              palette: HERO_FEATURED[i].palette,
-              imageUrl: m.poster_url,
-            }
-          : null,
+  const lead = top ?? popular[0] ?? null;
+
+  const featuredSource: Array<(Movie & { meta: string }) | undefined> = result
+    ? [result.items[1], result.items[2], result.items[0]].map(
+        (m) => m && { ...m, meta: joinMeta(m.release_year, `prediksi ★ ${rating(m.predicted_rating)}`) },
+      )
+    : [popular[1], popular[2], popular[0]].map(
+        (m) => m && { ...m, meta: joinMeta(m.release_year, `★ ${rating(m.avg_rating)}`) },
+      );
+  const featured = featuredSource.some(Boolean)
+    ? featuredSource.map((m, i) =>
+        m ? { title: movieTitle(m), meta: m.meta, palette: HERO_FEATURED[i].palette, imageUrl: m.poster_url } : null,
       )
     : HERO_FEATURED.map((p) => ({ ...p, imageUrl: null }));
 
-  const wallSource = result ? [...result.items, ...result.history] : [];
+  const wallSource: Movie[] = result
+    ? [...result.items, ...result.history]
+    : [...(showcase?.most_watched.slice(3) ?? []), ...(showcase?.top_rated ?? [])];
   const wall = HERO_WALL.map((p, i) => {
     const m = wallSource.length ? wallSource[i % wallSource.length] : null;
     return m
@@ -72,11 +86,18 @@ export function Hero({ result, nClusters, onSignIn, onChangeUser }: Props) {
       : { ...p, imageUrl: null };
   });
 
-  const title = top ? movieTitle(top) : "Spirited Away";
-  const bigYear = top ? top.release_year : "2001";
+  const title = lead ? movieTitle(lead) : "Spirited Away";
+  const bigYear = lead ? lead.release_year : "2001";
+  const leadPopular = !top && popular[0] ? popular[0] : null;
+  const animKey = result ? `u${result.user_id}` : leadPopular ? "pop" : "demo";
 
   return (
-    <section id="beranda" aria-labelledby="hero-title" className="relative h-[760px] overflow-hidden bg-ink md:h-[880px]">
+    <section
+      ref={section}
+      id="beranda"
+      aria-labelledby="hero-title"
+      className="relative h-[760px] overflow-hidden bg-ink md:h-[880px]"
+    >
       {/* L0 Backdrop — speed 0,2× */}
       <div ref={l0} aria-hidden="true" className="absolute inset-0 will-change-[translate]">
         <div
@@ -106,12 +127,15 @@ export function Hero({ result, nClusters, onSignIn, onChangeUser }: Props) {
 
       {/* L1 Dinding poster — speed 0,45×, opacity 28%, blur 3, rotasi 8° */}
       <div ref={l1} aria-hidden="true" className="absolute inset-y-0 w-[1440px] will-change-[translate]" style={STAGE}>
+        <div ref={p1} className="absolute inset-0 transition-transform duration-700 ease-out">
         <div
-          className="absolute left-[662px] top-[-133px] flex w-[1104px] origin-top-left rotate-[8deg] flex-wrap gap-x-4 gap-y-2.5 opacity-28 blur-[3px]"
+          key={animKey}
+          className="dissolve absolute left-[662px] top-[-133px] flex w-[1104px] origin-top-left rotate-[8deg] flex-wrap gap-x-4 gap-y-2.5 opacity-28 blur-[3px]"
         >
           {wall.map((p, i) => (
             <Poster key={i} {...p} decorative />
           ))}
+        </div>
         </div>
       </div>
 
@@ -122,31 +146,45 @@ export function Hero({ result, nClusters, onSignIn, onChangeUser }: Props) {
         className="absolute inset-y-0 hidden w-[1440px] will-change-[translate] lg:block"
         style={STAGE}
       >
-        {featured.map((p, i) =>
-          p ? (
-            <div
-              key={`${result?.user_id ?? "demo"}-${i}`}
-              className="dissolve absolute origin-top-left"
-              style={{
-                left: FEATURED_POS[i][0],
-                top: FEATURED_POS[i][1],
-                rotate: `${FEATURED_POS[i][2]}deg`,
-                animationDelay: `${i * 90}ms`,
-              }}
-            >
-              <Poster {...p} size="featured" palette={p.palette ?? ROW_PALETTES[i]} decorative />
+        <div ref={p2} className="absolute inset-0 transition-transform duration-500 ease-out">
+          {featured.map((p, i) =>
+            p ? (
+              <div
+                key={`${animKey}-${i}`}
+                className="absolute origin-top-left"
+                style={{ left: FEATURED_POS[i][0], top: FEATURED_POS[i][1], rotate: `${FEATURED_POS[i][2]}deg` }}
+              >
+                <div
+                  className="poster-in"
+                  style={{ "--d": `${200 + i * 140}ms`, "--r0": `${i === 1 ? 6 : -6}deg` } as CSSProperties}
+                >
+                  <Poster {...p} size="featured" palette={p.palette ?? ROW_PALETTES[i]} decorative hoverable />
+                </div>
+              </div>
+            ) : null,
+          )}
+          <div
+            key={`chip-${animKey}`}
+            className="poster-in absolute left-[1150px] top-[140px]"
+            style={{ "--d": "700ms", "--r0": "-8deg" } as CSSProperties}
+          >
+            <div className="flex origin-top-left -rotate-3 items-center gap-2.5 rounded-[4px] bg-cream px-3.5 py-2.5 shadow-[0_12px_28px_rgba(0,0,0,0.6)]">
+              <span className="text-[26px] font-bold leading-[1.5] text-brand">#1</span>
+              <span className="whitespace-pre-line text-[12px] font-bold leading-4 text-chip-ink">
+                {result ? "prediksi tertinggi\nuntukmu" : "paling banyak\ndirating penonton"}
+              </span>
             </div>
-          ) : null,
-        )}
-        <div
-          className="absolute left-[1150px] top-[140px] flex origin-top-left -rotate-3 items-center gap-2.5 rounded-[4px] bg-cream px-3.5 py-2.5 shadow-[0_12px_28px_rgba(0,0,0,0.6)]"
-        >
-          <span className="text-[26px] font-bold leading-[1.5] text-brand">#1</span>
-          <span className="whitespace-pre-line text-[12px] font-bold leading-4 text-chip-ink">
-            {result ? "prediksi tertinggi\nuntukmu" : "paling banyak ditonton\nminggu ini"}
-          </span>
+          </div>
         </div>
       </div>
+
+      {/* Pudaran statis di dasar hero (tidak ikut parallax): lapisan kursi bergerak 1,25× sehingga
+          tanpa ini tepi bawah dinding poster terlihat terpotong saat di-scroll. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-56"
+        style={{ background: "linear-gradient(180deg, rgb(14 12 11 / 0) 0%, #0E0C0B 70%)" }}
+      />
 
       {/* L3 Foreground — speed 1,25× */}
       <div ref={l3} aria-hidden="true" className="pointer-events-none absolute inset-0 will-change-[translate]">
@@ -169,27 +207,38 @@ export function Hero({ result, nClusters, onSignIn, onChangeUser }: Props) {
       </div>
 
       {/* Konten — speed 1× */}
-      <div className="relative mx-auto h-full max-w-[1440px] px-5 md:px-20">
-        <div key={result?.user_id ?? "demo"} className="dissolve flex max-w-[640px] flex-col gap-7 pt-[150px] md:pt-[250px]">
-          <Eyebrow>{result ? "Rekomendasi teratas untukmu" : "Film unggulan minggu ini"}</Eyebrow>
+      <div className="pointer-events-none relative mx-auto h-full max-w-[1440px] px-5 md:px-20">
+        <div key={animKey} className="pointer-events-auto flex max-w-[640px] flex-col gap-7 pt-[150px] md:pt-[250px]">
+          <Eyebrow className="rise">
+            {result ? "Rekomendasi teratas untukmu" : leadPopular ? "Paling banyak ditonton di Layara" : "Film unggulan minggu ini"}
+          </Eyebrow>
           {/* Tinggi kotak headline tetap (≈ 2 baris ukuran desain) agar judul pendek/panjang tidak menggeser isi di bawahnya. */}
           <h1
             id="hero-title"
-            className={`-mt-1 flex min-h-[clamp(104px,16vw,208px)] items-end font-bold text-cream ${headlineSize(title)}`}
+            className={`rise -mt-1 flex min-h-[clamp(104px,16vw,208px)] items-end font-bold text-cream ${headlineSize(title)}`}
+            style={{ "--d": "80ms" } as CSSProperties}
           >
             <span className="line-clamp-3">{title}</span>
           </h1>
-          <p className="text-[15px] font-bold leading-[1.5] tracking-[0.3px] text-cream/85 [word-spacing:2px]">
+          <p
+            className="rise text-[15px] font-bold leading-[1.5] tracking-[0.3px] text-cream/85 [word-spacing:2px]"
+            style={{ "--d": "160ms" } as CSSProperties}
+          >
             {top
               ? joinMeta(top.release_year, `prediksi ★ ${rating(top.predicted_rating)}`, `cluster ${result!.cluster}`)
-              : "2001  ·  Animasi, Fantasi  ·  2 j 5 m  ·  ★ 4,2"}
+              : leadPopular
+                ? joinMeta(leadPopular.release_year, `★ ${rating(leadPopular.avg_rating)}`, `${thousands(leadPopular.n_ratings)} rating`)
+                : "2001  ·  Animasi, Fantasi  ·  2 j 5 m  ·  ★ 4,2"}
           </p>
-          <p className="line-clamp-3 max-w-[560px] text-[17px] leading-[28px] text-cream/70 md:text-[19px] md:leading-[30px]">
-            {top
-              ? top.overview || "Sinopsis belum tersedia untuk film ini."
+          <p
+            className="rise line-clamp-3 max-w-[560px] text-[17px] leading-[28px] text-cream/70 md:text-[19px] md:leading-[30px]"
+            style={{ "--d": "240ms" } as CSSProperties}
+          >
+            {lead
+              ? lead.overview || "Sinopsis belum tersedia untuk film ini."
               : "Chihiro, sepuluh tahun, tersesat di dunia roh dan harus bekerja di pemandian milik seorang penyihir demi menyelamatkan orang tuanya."}
           </p>
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="rise flex flex-wrap gap-3 pt-2" style={{ "--d": "320ms" } as CSSProperties}>
             {result ? (
               <>
                 <Button onClick={() => document.getElementById("film")?.scrollIntoView()}>
@@ -201,17 +250,20 @@ export function Hero({ result, nClusters, onSignIn, onChangeUser }: Props) {
               </>
             ) : (
               <>
-                <Button onClick={onSignIn}>Daftar gratis</Button>
-                <Button look="secondary" onClick={onSignIn}>
-                  Masuk
+                <Button onClick={onSignIn}>Lihat rekomendasiku</Button>
+                <Button look="secondary" onClick={() => document.getElementById("film")?.scrollIntoView()}>
+                  Jelajahi film
                 </Button>
               </>
             )}
           </div>
-          <p className="text-[13px] leading-[1.5] tracking-[0.3px] text-cream/45">
+          <p
+            className="rise text-[13px] leading-[1.5] tracking-[0.3px] text-cream/45"
+            style={{ "--d": "400ms" } as CSSProperties}
+          >
             {result
               ? `Diprediksi ClusterCF (KMeans${nClusters ? `, ${nClusters} cluster` : ""}) dari pengguna berselera serupa.`
-              : "Daftar gratis, tanpa kartu kredit. Pilih 3 genre dan berandamu langsung terisi."}
+              : "Gratis dan tanpa daftar: masuk dengan User ID dari dataset."}
           </p>
         </div>
       </div>

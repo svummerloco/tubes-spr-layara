@@ -1,4 +1,4 @@
-import type { MetricsReport, RecommendationResponse, UsersMeta } from "./types";
+import type { MetricsReport, RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -33,4 +33,5 @@ export const api = {
     getJson<RecommendationResponse>(`/api/users/${userId}/recommendations?k=${k}`, signal),
   usersMeta: (signal?: AbortSignal) => getJson<UsersMeta>("/api/users/meta", signal),
   metrics: (signal?: AbortSignal) => getJson<MetricsReport>("/api/metrics", signal),
+  showcase: (signal?: AbortSignal) => getJson<ShowcaseResponse>("/api/movies/showcase", signal),
 };

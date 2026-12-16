@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * Parallax hero sesuai catatan desain: saat halaman di-scroll, tiap lapisan bergerak dengan
@@ -30,4 +30,172 @@ export function useParallax(layers: Array<[RefObject<HTMLElement | null>, number
       cancelAnimationFrame(frame);
     };
   }, [limit]);
+}
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Satu IntersectionObserver untuk semua elemen .reveal / .reveal-scale di halaman. Elemen yang baru
+ * muncul (mis. setelah rekomendasi dimuat) ikut diamati lewat MutationObserver. Sekali tampil, tetap tampil.
+ */
+export function useReveal() {
+  useEffect(() => {
+    const sel = ".reveal:not(.is-in), .reveal-scale:not(.is-in)";
+    if (reducedMotion() || !("IntersectionObserver" in window)) {
+      document.querySelectorAll(sel).forEach((el) => el.classList.add("is-in"));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add("is-in");
+            io.unobserve(e.target);
+          }
+        }
+      },
+      { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+    );
+    const scan = () => document.querySelectorAll(sel).forEach((el) => io.observe(el));
+    scan();
+    const mo = new MutationObserver(scan);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+    };
+  }, []);
+}
+
+/** Angka naik dari 0 ke target saat elemen pertama kali terlihat (ease-out, ~1,4 s). */
+export function useCountUp(target: number | null, ref: RefObject<HTMLElement | null>, duration = 1400) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (target === null || !el) return;
+    if (reducedMotion() || !("IntersectionObserver" in window)) {
+      setValue(target);
+      return;
+    }
+    let frame = 0;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const p = Math.min(1, (now - t0) / duration);
+        setValue(Math.round(target * (1 - Math.pow(1 - p, 4))));
+        if (p < 1) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    }, { threshold: 0.4 });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [target, ref, duration]);
+  return value;
+}
+
+/**
+ * Lapisan bergeser mengikuti posisi kursor (parallax pointer). Hanya untuk mouse/trackpad;
+ * di layar sentuh dan reduced-motion tidak aktif. strength = pergeseran maks. dalam px.
+ */
+export function usePointerParallax(
+  area: RefObject<HTMLElement | null>,
+  layers: Array<[RefObject<HTMLElement | null>, number]>,
+) {
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  useEffect(() => {
+    const root = area.current;
+    if (!root || reducedMotion() || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let frame = 0;
+    let x = 0;
+    let y = 0;
+    const apply = () => {
+      frame = 0;
+      for (const [ref, strength] of layersRef.current) {
+        const el = ref.current;
+        if (el) el.style.transform = `translate3d(${(x * strength).toFixed(1)}px, ${(y * strength).toFixed(1)}px, 0)`;
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      const r = root.getBoundingClientRect();
+      x = (e.clientX - r.left) / r.width - 0.5;
+      y = (e.clientY - r.top) / r.height - 0.5;
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+    const onLeave = () => {
+      x = 0;
+      y = 0;
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+    root.addEventListener("pointermove", onMove);
+    root.addEventListener("pointerleave", onLeave);
+    return () => {
+      root.removeEventListener("pointermove", onMove);
+      root.removeEventListener("pointerleave", onLeave);
+      cancelAnimationFrame(frame);
+    };
+  }, [area]);
+}
+
+/**
+ * Progres scroll sebuah section: 0 saat tepi atasnya menyentuh bawah layar, 1 saat tepi bawahnya
+ * melewati atas layar. Dipanggil lewat callback (tanpa re-render) supaya murah tiap frame.
+ */
+export function useScrollProgress(ref: RefObject<HTMLElement | null>, onProgress: (p: number) => void) {
+  const cb = useRef(onProgress);
+  cb.current = onProgress;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (reducedMotion()) {
+      cb.current(0.5);
+      return;
+    }
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const r = el.getBoundingClientRect();
+      const total = r.height + window.innerHeight;
+      cb.current(Math.min(1, Math.max(0, (window.innerHeight - r.top) / total)));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [ref]);
+}
+
+/** id section yang sedang paling dominan di layar, untuk menandai menu nav yang aktif. */
+export function useActiveSection(ids: readonly string[]) {
+  const [active, setActive] = useState<string | null>(null);
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    const visible = new Map<string, number>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) visible.set(e.target.id, e.isIntersecting ? e.intersectionRatio : 0);
+        let best: string | null = null;
+        let max = 0;
+        for (const [id, r] of visible) if (r > max) [best, max] = [id, r];
+        setActive(best);
+      },
+      { rootMargin: "-30% 0px -50% 0px", threshold: [0, 0.25, 0.5, 0.75, 1] },
+    );
+    const els = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [ids]);
+  return active;
 }

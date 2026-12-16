@@ -13,3 +13,8 @@ export function movieTitle(m: Movie): string {
 export function joinMeta(...parts: Array<string | null | undefined | false>): string {
   return parts.filter(Boolean).join(" · ");
 }
+
+/** 100004 -> "100.004" (pemisah ribuan Indonesia). */
+export function thousands(n: number): string {
+  return n.toLocaleString("id-ID");
+}

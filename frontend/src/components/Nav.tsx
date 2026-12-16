@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { NAV_LINKS } from "../design";
+import { useActiveSection } from "../hooks";
 import { Button, Logo } from "./ui";
 
 interface Props {
@@ -13,8 +14,11 @@ interface Props {
  * Nav 1280×48 di (80, 32). Di desain "Sticky nav bar" 1440×112 opacity 0 saat scroll 0 dan
  * 0,94 + garis bawah cream 10% saat scroll 120.
  */
+const SECTION_IDS = NAV_LINKS.map((l) => l.href.slice(1));
+
 export function Nav({ userId, cluster, onSignIn, onChangeUser }: Props) {
   const [stuck, setStuck] = useState(false);
+  const active = useActiveSection(SECTION_IDS);
 
   useEffect(() => {
     const onScroll = () => setStuck(window.scrollY > 8);
@@ -35,7 +39,11 @@ export function Nav({ userId, cluster, onSignIn, onChangeUser }: Props) {
         aria-label="Navigasi utama"
         className="relative mx-auto flex h-20 max-w-[1440px] items-center justify-between px-5 md:h-28 md:px-20"
       >
-        <a href="#beranda" className="rounded-sm" aria-label="Layara, ke beranda">
+        <a
+          href="#beranda"
+          className="inline-flex min-h-11 items-center rounded-sm transition-[opacity,scale] duration-200 ease-out hover:opacity-90 active:scale-[0.97]"
+          aria-label="Layara, ke beranda"
+        >
           <Logo />
         </a>
         <ul className="hidden items-center gap-9 lg:flex">
@@ -43,7 +51,8 @@ export function Nav({ userId, cluster, onSignIn, onChangeUser }: Props) {
             <li key={l.href}>
               <a
                 href={l.href}
-                className="text-[15px] leading-[1.5] text-cream/75 transition-colors duration-200 hover:text-cream"
+                aria-current={active === l.href.slice(1) ? "true" : undefined}
+                className="nav-link inline-flex min-h-11 items-center text-[15px] leading-[1.5] text-cream/75 transition-colors duration-200 hover:text-cream aria-[current=true]:text-cream"
               >
                 {l.label}
               </a>

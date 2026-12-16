@@ -86,57 +86,60 @@ export const SIGNIN_FEATURED: readonly DecoPoster[] = [
   { title: "The Godfather", meta: "di daftar tontonanmu", palette: ["#7C2A22", "#150B0A"] },
 ];
 
+/**
+ * Teks Keunggulan dan FAQ di desain menyebut fitur yang belum ada (daftar akun, pilih genre, ubah/hapus
+ * rating). Ditulis ulang agar sesuai aplikasi: masuk dengan User ID dataset, rekomendasi ClusterCF.
+ */
 export const BENEFITS = [
   {
-    title: "Beranda yang makin kenal kamu",
-    body: "Tiap rating yang kamu berikan bikin pilihan berikutnya makin pas dengan seleramu.",
+    title: "Dari penonton yang seleranya mirip",
+    body: "Penonton dikelompokkan berdasarkan pola rating. Prediksimu dihitung dari kelompok yang paling mirip denganmu.",
   },
   {
-    title: "Film mirip dalam satu klik",
-    body: "Baru selesai film yang bagus? Temukan film lain yang juga disukai penggemarnya.",
+    title: "Hanya film yang belum kamu tonton",
+    body: "Film yang sudah kamu beri rating tidak muncul lagi. Setiap rekomendasi adalah film baru untukmu.",
   },
   {
-    title: "Langsung terisi sejak hari pertama",
-    body: "Pilih tiga genre waktu daftar, dan berandamu nggak akan kosong.",
+    title: "Langsung terisi, tanpa daftar",
+    body: "Cukup masukkan User ID dari dataset. Tidak perlu email, kata sandi, atau kartu kredit.",
   },
   {
-    title: "Gratis, tanpa kartu kredit",
-    body: "Cukup nama, email, dan kata sandi. Hapus akunmu kapan saja.",
+    title: "Data terbuka, poster asli",
+    body: "Rating dari dataset publik MovieLens. Judul, poster, dan sinopsis diambil dari TMDB.",
   },
 ] as const;
 
-/**
- * FAQ: pertanyaan sesuai teks yang tampil di desain. Jawaban diambil dari properti komponen
- * "FAQ item"; di sana nama lama "CineCluster" masih tertinggal, jadi diganti "Layara" agar sama
- * dengan pertanyaannya.
- */
 export const FAQ = [
   {
     q: "Apa itu Layara?",
-    a: "Layara adalah aplikasi untuk menemukan film yang cocok denganmu. Beri rating pada film yang pernah kamu tonton, dan berandamu akan berisi pilihan yang makin sesuai seleramu.",
+    a: "Layara adalah aplikasi untuk menemukan film yang cocok denganmu. Dari rating yang sudah kamu berikan, Layara menyusun daftar film yang kemungkinan besar kamu sukai.",
   },
-  { q: "Apakah Layara gratis?", a: "Ya. Daftar dan pakai semua fiturnya tanpa biaya dan tanpa kartu kredit." },
+  {
+    q: "Apakah Layara gratis?",
+    a: "Ya. Semua fiturnya bisa dipakai tanpa biaya, dan tidak ada akun berbayar.",
+  },
   {
     q: "Bagaimana Layara tahu film yang aku suka?",
     a: "Dari rating yang kamu berikan. Kami mencari penonton lain dengan selera serupa, lalu menampilkan film yang mereka sukai dan belum kamu tonton.",
   },
   {
-    q: "Aku baru daftar. Kenapa berandaku sudah terisi?",
-    a: "Saat daftar kamu memilih tiga genre favorit. Sampai kamu memberi cukup rating, kami tampilkan film terpopuler dari genre itu.",
+    q: "Kenapa masuknya pakai User ID, bukan akun?",
+    a: "Saat ini Layara memakai data rating dari dataset MovieLens. Masukkan salah satu User ID di dataset untuk melihat rekomendasi penonton tersebut. Pendaftaran akun dan pilihan genre belum tersedia.",
   },
   {
     q: "Bisakah aku menonton filmnya langsung di sini?",
-    a: "Layara fokus membantu kamu memilih. Tiap film menampilkan sinopsis, genre, tahun rilis, dan rating dari penonton lain.",
+    a: "Belum. Layara fokus membantu kamu memilih. Tiap film menampilkan poster, tahun rilis, sinopsis, dan prediksi rating untukmu.",
   },
   {
-    q: "Bagaimana cara mengubah atau menghapus rating?",
-    a: "Buka halaman film, lalu ketuk bintangnya lagi untuk mengubah atau menghapus rating. Rekomendasimu ikut diperbarui.",
+    q: "Dari mana data film dan posternya?",
+    a: "Rating berasal dari The Movies Dataset (MovieLens) di Kaggle. Judul, poster, tahun, dan sinopsis diambil dari TMDB.",
   },
 ] as const;
 
 export const NAV_LINKS = [
   { label: "Beranda", href: "#beranda" },
   { label: "Film", href: "#film" },
+  { label: "Cara kerja", href: "#cara-kerja" },
   { label: "Keunggulan", href: "#keunggulan" },
   { label: "FAQ", href: "#faq" },
 ] as const;

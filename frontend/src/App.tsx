@@ -3,9 +3,10 @@ import { api, ApiError } from "./api";
 import { FilmSection } from "./components/FilmSection";
 import { Hero } from "./components/Hero";
 import { Nav } from "./components/Nav";
-import { Benefits, Cta, Evaluation, Faq, Footer } from "./components/Sections";
+import { Benefits, Cta, Faq, Footer, HowItWorks, PosterParallax, StatsBand } from "./components/Sections";
 import { SignInPage } from "./components/SignInPage";
-import type { MetricsReport, RecommendationResponse, UsersMeta } from "./types";
+import { useReveal } from "./hooks";
+import type { MetricsReport, RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
 
 const SIGNIN_HASH = "#/masuk";
 type View = "landing" | "signin";
@@ -18,7 +19,7 @@ export default function App() {
   const [view, setView] = useState<View>(currentView);
   const [meta, setMeta] = useState<UsersMeta | null>(null);
   const [metrics, setMetrics] = useState<MetricsReport | null>(null);
-  const [metricsError, setMetricsError] = useState(false);
+  const [showcase, setShowcase] = useState<ShowcaseResponse | null>(null);
   const [result, setResult] = useState<RecommendationResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -40,14 +41,18 @@ export default function App() {
         .then(([m, r]) => {
           setMeta(m);
           setMetrics(r);
-          setMetricsError(false);
         })
         .catch(() => {
           if (ctrl.signal.aborted) return;
           // Backend mungkin masih memuat model saat halaman dibuka: coba lagi sebentar.
           if (attempt < 5) retry = setTimeout(() => load(attempt + 1), 1500);
-          else setMetricsError(true);
         });
+      // Terpisah: kalau TMDB lambat, landing tetap tampil dengan poster dekoratif dulu.
+      if (attempt === 0)
+        api
+          .showcase(ctrl.signal)
+          .then(setShowcase)
+          .catch(() => undefined);
     };
     load(0);
     return () => {
@@ -57,6 +62,7 @@ export default function App() {
   }, []);
 
   useEffect(() => () => inflight.current?.abort(), []);
+  useReveal();
 
   const goSignIn = useCallback(() => {
     setError(null);
@@ -116,7 +122,7 @@ export default function App() {
     <div className="dissolve">
       <a
         href="#film"
-        className="sr-only z-[60] rounded-[4px] bg-cream px-4 py-2 font-bold text-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        className="sr-only z-[60] rounded-[4px] bg-cream px-5 py-3 font-bold text-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:inline-flex focus:min-h-11 focus:items-center"
       >
         Lewati ke daftar film
       </a>
@@ -127,10 +133,19 @@ export default function App() {
         onChangeUser={goSignIn}
       />
       <main>
-        <Hero result={result} nClusters={metrics?.n_clusters ?? null} onSignIn={goSignIn} onChangeUser={goSignIn} />
-        <FilmSection result={result} onSignIn={goSignIn} />
+        <Hero
+          result={result}
+          showcase={showcase}
+          nClusters={metrics?.n_clusters ?? null}
+          onSignIn={goSignIn}
+          onChangeUser={goSignIn}
+        />
+        <StatsBand showcase={showcase} nClusters={metrics?.n_clusters ?? null} />
+        <FilmSection result={result} showcase={showcase} onSignIn={goSignIn} />
+        <HowItWorks nClusters={metrics?.n_clusters ?? null} />
+        <PosterParallax showcase={showcase} onSignIn={goSignIn} />
         <Benefits />
-        <Evaluation report={metrics} error={metricsError} />
+        {/* Section "Hasil pengujian" (<Evaluation />) disembunyikan dulu dari landing page. */}
         <Faq />
         <Cta onSignIn={goSignIn} signedIn={result !== null} />
       </main>

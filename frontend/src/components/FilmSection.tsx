@@ -1,16 +1,20 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { RANK_PALETTES, ROW_PALETTES } from "../design";
-import { joinMeta, movieTitle, rating } from "../format";
-import type { RatedMovie, RecommendationResponse, RecommendedMovie } from "../types";
+import { joinMeta, movieTitle, rating, thousands } from "../format";
+import type { RatedMovie, RecommendationResponse, ShowcaseMovie, ShowcaseResponse } from "../types";
 import { Button, Eyebrow, Poster, Tag } from "./ui";
 
 interface Props {
   result: RecommendationResponse | null;
+  showcase: ShowcaseResponse | null;
   onSignIn: () => void;
 }
 
+/** Jeda reveal bertahap per poster (maks. 8 langkah supaya baris panjang tidak menunggu lama). */
+const stagger = (i: number) => ({ "--d": `${Math.min(i, 8) * 70}ms` }) as CSSProperties;
+
 /** Section "01 Film": label JELAJAHI, heading 48/56, intro di kanan, lalu baris-baris poster. */
-export function FilmSection({ result, onSignIn }: Props) {
+export function FilmSection({ result, showcase, onSignIn }: Props) {
   const ranked = result?.items.slice(0, 5) ?? [];
   const rest = result?.items.slice(5) ?? [];
   const [seed, ...history] = result?.history ?? [];
@@ -19,7 +23,7 @@ export function FilmSection({ result, onSignIn }: Props) {
     <section id="film" aria-labelledby="film-title" className="scroll-mt-24 bg-ink pb-[120px] pt-24 md:pt-[120px]">
       <div className="mx-auto max-w-[1440px] px-5 md:px-20">
         <div className="grid gap-6 lg:grid-cols-[700px_1fr] lg:gap-[60px]">
-          <div>
+          <div className="reveal">
             <Eyebrow>Jelajahi</Eyebrow>
             <h2
               id="film-title"
@@ -28,15 +32,54 @@ export function FilmSection({ result, onSignIn }: Props) {
               Selalu ada yang layak ditonton malam ini.
             </h2>
           </div>
-          <p className="max-w-[480px] text-[17px] leading-7 text-cream/65 lg:mt-[52px]">
-            Beranda yang terus diperbarui: film yang lagi ramai, film terbaik sepanjang masa, dan pilihan yang disusun
-            khusus untukmu.
+          <p className="reveal max-w-[480px] text-[17px] leading-7 text-cream/65 lg:mt-[52px]" style={stagger(2)}>
+            Film yang paling banyak ditonton, film terbaik sepanjang masa, dan pilihan yang disusun khusus untukmu
+            dari {showcase ? thousands(showcase.n_ratings) : "ribuan"} rating penonton.
           </p>
         </div>
       </div>
 
       {!result ? (
-        <EmptyRow onSignIn={onSignIn} />
+        <>
+          {showcase && (
+            <>
+              <Row
+                className="mt-[68px]"
+                title="Paling banyak ditonton"
+                tag={<Tag>TERPOPULER</Tag>}
+                subtitle="film dengan rating terbanyak di dataset"
+                alignEnd
+              >
+                <div className="flex items-end gap-5">
+                  {showcase.most_watched.slice(0, 5).map((m, i) => (
+                    <RankedPoster
+                      key={m.item_id}
+                      index={i}
+                      title={movieTitle(m)}
+                      meta={joinMeta(m.release_year, `★ ${rating(m.avg_rating)}`)}
+                      hint={`${thousands(m.n_ratings)} rating`}
+                      imageUrl={m.poster_url}
+                    />
+                  ))}
+                </div>
+              </Row>
+              <Row
+                id="paling-disukai"
+                className="mt-[112px]"
+                title="Paling disukai sepanjang masa"
+                tag={<Tag light>FAVORIT</Tag>}
+                subtitle="rata-rata rating tertinggi, ditimbang dengan jumlah penontonnya"
+              >
+                <div className="flex gap-3">
+                  {showcase.top_rated.map((m, i) => (
+                    <ShowcasePoster key={m.item_id} movie={m} index={i} />
+                  ))}
+                </div>
+              </Row>
+            </>
+          )}
+          <EmptyRow onSignIn={onSignIn} posters={showcase?.most_watched.slice(5) ?? []} />
+        </>
       ) : (
         <div key={result.user_id} className="dissolve">
           <Row
@@ -47,7 +90,13 @@ export function FilmSection({ result, onSignIn }: Props) {
           >
             <div className="flex items-end gap-5">
               {ranked.map((m, i) => (
-                <RankedPoster key={m.item_id} movie={m} index={i} />
+                <RankedPoster
+                  key={m.item_id}
+                  index={i}
+                  title={movieTitle(m)}
+                  meta={joinMeta(m.release_year, `★ ${rating(m.predicted_rating)}`)}
+                  imageUrl={m.poster_url}
+                />
               ))}
             </div>
           </Row>
@@ -61,7 +110,15 @@ export function FilmSection({ result, onSignIn }: Props) {
             >
               <div className="flex gap-3">
                 {rest.map((m, i) => (
-                  <RecPoster key={m.item_id} movie={m} index={i} />
+                  <div key={m.item_id} className="reveal" style={stagger(i)}>
+                    <Poster
+                      title={movieTitle(m)}
+                      meta={joinMeta(`#${m.rank}`, m.release_year, `★ ${rating(m.predicted_rating)}`)}
+                      palette={ROW_PALETTES[i % ROW_PALETTES.length]}
+                      imageUrl={m.poster_url}
+                      hoverable
+                    />
+                  </div>
                 ))}
               </div>
             </Row>
@@ -75,15 +132,35 @@ export function FilmSection({ result, onSignIn }: Props) {
               subtitle={`rating tertinggimu di dataset (sumber: ${result.history_source === "supabase" ? "Supabase" : "CSV lokal"})`}
             >
               <div className="flex items-center gap-3">
-                <SeedCard movie={seed} more={history.length} />
+                <div className="reveal">
+                  <SeedCard movie={seed} more={history.length} />
+                </div>
                 {history.map((m, i) => (
-                  <Poster
-                    key={m.item_id}
-                    title={movieTitle(m)}
-                    meta={joinMeta(`★ ${rating(m.rating)}`, m.release_year)}
-                    palette={ROW_PALETTES[(i + 3) % ROW_PALETTES.length]}
-                    imageUrl={m.poster_url}
-                  />
+                  <div key={m.item_id} className="reveal" style={stagger(i + 1)}>
+                    <Poster
+                      title={movieTitle(m)}
+                      meta={joinMeta(`★ ${rating(m.rating)}`, m.release_year)}
+                      palette={ROW_PALETTES[(i + 3) % ROW_PALETTES.length]}
+                      imageUrl={m.poster_url}
+                      hoverable
+                    />
+                  </div>
+                ))}
+              </div>
+            </Row>
+          )}
+
+          {showcase && (
+            <Row
+              id="paling-disukai"
+              className="mt-[72px]"
+              title="Paling disukai penonton lain"
+              tag={<Tag light>FAVORIT</Tag>}
+              subtitle="rata-rata rating tertinggi di seluruh dataset"
+            >
+              <div className="flex gap-3">
+                {showcase.top_rated.map((m, i) => (
+                  <ShowcasePoster key={m.item_id} movie={m} index={i} />
                 ))}
               </div>
             </Row>
@@ -95,6 +172,7 @@ export function FilmSection({ result, onSignIn }: Props) {
 }
 
 function Row({
+  id,
   title,
   tag,
   subtitle,
@@ -102,6 +180,7 @@ function Row({
   className = "",
   alignEnd,
 }: {
+  id?: string;
   title: string;
   tag?: ReactNode;
   subtitle: string;
@@ -110,9 +189,9 @@ function Row({
   alignEnd?: boolean;
 }) {
   return (
-    <div className={className}>
+    <div id={id} className={`scroll-mt-28 ${className}`}>
       <div className="mx-auto max-w-[1440px] px-5 md:px-20">
-        <div className={`flex flex-wrap gap-x-4 gap-y-1 ${alignEnd ? "items-end" : "items-center"}`}>
+        <div className={`reveal flex flex-wrap gap-x-4 gap-y-1 ${alignEnd ? "items-end" : "items-center"}`}>
           <h3 className="text-[22px] font-bold leading-[1.5] text-cream md:text-[24px]">{title}</h3>
           {tag}
           <p className="text-[14px] leading-[1.5] text-cream/45">{subtitle}</p>
@@ -126,21 +205,35 @@ function Row({
   );
 }
 
-function RankedPoster({ movie, index }: { movie: RecommendedMovie; index: number }) {
+function RankedPoster({
+  index,
+  title,
+  meta,
+  hint,
+  imageUrl,
+}: {
+  index: number;
+  title: string;
+  meta: string;
+  hint?: string;
+  imageUrl: string | null;
+}) {
   return (
-    <div className="flex items-end">
+    <div className="reveal group/rank flex items-end" style={stagger(index)}>
       <span
         aria-hidden="true"
-        className="rank-numeral relative z-0 select-none text-[240px] font-bold leading-[190px] tracking-[-4px]"
+        className="rank-numeral relative z-0 select-none text-[240px] font-bold leading-[190px] tracking-[-4px] transition-[translate,-webkit-text-stroke-color] duration-300 ease-out group-hover/rank:-translate-x-2"
       >
         {index + 1}
       </span>
       <div className="relative z-10 -ml-4">
         <Poster
-          title={movieTitle(movie)}
-          meta={joinMeta(movie.release_year, `★ ${rating(movie.predicted_rating)}`)}
+          title={title}
+          meta={meta}
+          hint={hint}
           palette={RANK_PALETTES[index % RANK_PALETTES.length]}
-          imageUrl={movie.poster_url}
+          imageUrl={imageUrl}
+          hoverable
         />
       </div>
       <span className="sr-only">Peringkat {index + 1}</span>
@@ -148,14 +241,18 @@ function RankedPoster({ movie, index }: { movie: RecommendedMovie; index: number
   );
 }
 
-function RecPoster({ movie, index }: { movie: RecommendedMovie; index: number }) {
+function ShowcasePoster({ movie, index }: { movie: ShowcaseMovie; index: number }) {
   return (
-    <Poster
-      title={movieTitle(movie)}
-      meta={joinMeta(`#${movie.rank}`, movie.release_year, `★ ${rating(movie.predicted_rating)}`)}
-      palette={ROW_PALETTES[index % ROW_PALETTES.length]}
-      imageUrl={movie.poster_url}
-    />
+    <div className="reveal" style={stagger(index)}>
+      <Poster
+        title={movieTitle(movie)}
+        meta={joinMeta(movie.release_year, `★ ${rating(movie.avg_rating)}`)}
+        hint={`${thousands(movie.n_ratings)} rating`}
+        palette={ROW_PALETTES[index % ROW_PALETTES.length]}
+        imageUrl={movie.poster_url}
+        hoverable
+      />
+    </div>
   );
 }
 
@@ -179,24 +276,33 @@ function SeedCard({ movie, more }: { movie: RatedMovie; more: number }) {
   );
 }
 
-function EmptyRow({ onSignIn }: { onSignIn: () => void }) {
+function EmptyRow({ onSignIn, posters }: { onSignIn: () => void; posters: ShowcaseMovie[] }) {
   return (
     <Row
-      className="mt-[68px]"
+      className="mt-[112px]"
       title="Rekomendasi untukmu"
       tag={<Tag>PERSONAL</Tag>}
       subtitle="masukkan User ID untuk melihat film pilihanmu"
     >
       <div className="flex items-center gap-3">
-        <div className="flex h-[252px] w-[168px] shrink-0 flex-col justify-center gap-3 dash-4 rounded-[4px] px-[18px] py-5">
+        <div className="reveal flex h-[252px] w-[168px] shrink-0 flex-col justify-center gap-3 dash-4 rounded-[4px] px-[18px] py-5">
           <p className="text-[10px] font-bold leading-[1.5] tracking-[1.4px] text-accent">BELUM MASUK</p>
           <p className="text-[13px] leading-5 text-cream/55">Barisan ini terisi setelah kamu masuk dengan User ID.</p>
           <Button size="sm" onClick={onSignIn} className="!px-3">
             Masukkan ID
           </Button>
         </div>
-        {ROW_PALETTES.map((p, i) => (
-          <Poster key={i} title="" palette={p} bare className="opacity-40" />
+        {/* Poster asli tapi diburamkan: memberi gambaran isi baris tanpa berpura-pura itu rekomendasimu. */}
+        {(posters.length ? posters : ROW_PALETTES).slice(0, 7).map((p, i) => (
+          <div key={i} className="reveal" style={stagger(i + 1)}>
+            <Poster
+              title=""
+              palette={ROW_PALETTES[i % ROW_PALETTES.length]}
+              imageUrl={"poster_url" in p ? p.poster_url : null}
+              bare
+              className="opacity-35 blur-[2px] grayscale-[40%]"
+            />
+          </div>
         ))}
       </div>
     </Row>

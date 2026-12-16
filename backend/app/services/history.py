@@ -33,6 +33,11 @@ class HistoryRepo:
             self._df = load_ratings(DEFAULT_RATINGS)
 
     @property
+    def ratings(self) -> pd.DataFrame | None:
+        """Ratings CSV lokal (dipakai juga untuk daftar film landing page)."""
+        return self._df
+
+    @property
     def source(self) -> str:
         return "supabase" if self._client else "csv"
 

@@ -38,9 +38,11 @@ export function Logo({ variant = "nav" }: { variant?: "nav" | "footer" | "plain"
 type ButtonStyle = "primary" | "secondary" | "ghost";
 const BUTTON_STYLE: Record<ButtonStyle, string> = {
   // Primary: fill #D7263D. Secondary: stroke cream 35%. Ghost: fill cream 8%.
-  primary: "bg-brand hover:bg-[#c11f35] active:bg-[#a91b2e]",
-  secondary: "border border-cream/35 hover:border-cream/60 hover:bg-cream/5",
-  ghost: "bg-cream/8 hover:bg-cream/12",
+  // Micro-interaction (tidak ada di desain): primary naik 1px + glow merah, secondary isi tipis + garis terang.
+  primary:
+    "bg-brand shadow-[0_0_0_rgba(215,38,61,0)] hover:-translate-y-px hover:bg-[#c11f35] hover:shadow-[0_10px_28px_-8px_rgba(215,38,61,0.75)] active:translate-y-0 active:bg-[#a91b2e] active:shadow-none",
+  secondary: "border border-cream/35 hover:-translate-y-px hover:border-cream/70 hover:bg-cream/8 active:translate-y-0 active:bg-cream/12",
+  ghost: "bg-cream/8 hover:bg-cream/12 active:bg-cream/16",
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -56,7 +58,7 @@ export function Button({ look = "primary", size = "lg", loading, className = "",
     <button
       type="button"
       {...rest}
-      className={`inline-flex items-center justify-center gap-2 rounded-[4px] text-[15px] font-bold leading-[1.5] tracking-[0.2px] text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${pad} ${BUTTON_STYLE[look]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-[4px] text-[15px] font-bold leading-[1.5] tracking-[0.2px] text-white transition-[color,background-color,border-color,box-shadow,translate,scale] duration-200 ease-out active:scale-[0.98] active:duration-75 disabled:pointer-events-none disabled:opacity-60 ${pad} ${BUTTON_STYLE[look]} ${className}`}
     >
       {loading && <Spinner />}
       {children}
@@ -90,7 +92,7 @@ export function Chip({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`inline-flex items-center rounded-full px-4 py-[9px] text-[14px] leading-[1.5] transition-colors duration-200 ${
+      className={`inline-flex min-h-11 items-center rounded-full px-4 py-[9px] text-[14px] leading-[1.5] transition-[color,background-color,border-color,scale] duration-200 ease-out active:scale-95 ${
         selected
           ? "bg-cream font-bold text-ink"
           : "border border-cream/30 text-cream/75 hover:border-cream/55 hover:text-cream"
@@ -139,6 +141,10 @@ interface PosterProps {
   bare?: boolean;
   /** Judul ditulis untuk pembaca layar walaupun poster dekoratif. */
   decorative?: boolean;
+  /** Efek hover: poster terangkat, gambar zoom pelan, garis tepi menyala. */
+  hoverable?: boolean;
+  /** Teks tambahan yang muncul saat hover/fokus (mis. jumlah rating). */
+  hint?: string;
 }
 
 /**
@@ -156,6 +162,8 @@ export const Poster = memo(function Poster({
   style,
   bare,
   decorative,
+  hoverable,
+  hint,
 }: PosterProps) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -167,7 +175,9 @@ export const Poster = memo(function Poster({
 
   return (
     <figure
-      className={`relative flex shrink-0 flex-col justify-end gap-1 overflow-hidden rounded-[4px] ${dims} ${shadow} ${className}`}
+      className={`relative flex shrink-0 flex-col justify-end gap-1 overflow-hidden rounded-[4px] ${dims} ${shadow} ${
+        hoverable ? "poster-hover group/poster" : ""
+      } ${className}`}
       style={{ background: gradient(palette, featured), ...style }}
       aria-hidden={decorative || bare ? true : undefined}
     >
@@ -180,7 +190,9 @@ export const Poster = memo(function Poster({
             decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
-            className={`absolute inset-0 size-full object-cover transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"}`}
+            className={`absolute inset-0 size-full object-cover transition-[opacity,scale] duration-500 ease-out ${loaded ? "opacity-100" : "opacity-0"} ${
+              hoverable ? "group-hover/poster:scale-[1.06]" : ""
+            }`}
           />
           {/* Tidak ada di desain (poster desain tanpa gambar): gradasi bawah agar judul tetap terbaca di atas poster TMDB. */}
           <div className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-ink/95 via-ink/60 to-transparent" />
@@ -191,6 +203,11 @@ export const Poster = memo(function Poster({
         <figcaption className="relative">
           <p className="line-clamp-3 text-[19px] font-bold leading-[22px] text-cream">{title}</p>
           {meta && <p className="mt-1 text-[11px] leading-[1.5] tracking-[0.4px] text-cream/65">{meta}</p>}
+          {hint && (
+            <p className="grid grid-rows-[0fr] text-[11px] font-bold leading-[1.5] tracking-[0.4px] text-accent transition-[grid-template-rows] duration-300 ease-out group-hover/poster:grid-rows-[1fr]">
+              <span className="overflow-hidden">{hint}</span>
+            </p>
+          )}
         </figcaption>
       )}
     </figure>

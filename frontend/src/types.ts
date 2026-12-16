@@ -39,3 +39,16 @@ export interface MetricsReport {
   threshold_relevan: number;
   ringkasan: Array<Record<string, string>>;
 }
+
+export interface ShowcaseMovie extends Movie {
+  n_ratings: number;
+  avg_rating: number;
+}
+
+export interface ShowcaseResponse {
+  most_watched: ShowcaseMovie[];
+  top_rated: ShowcaseMovie[];
+  n_ratings: number;
+  n_users: number;
+  n_movies: number;
+}

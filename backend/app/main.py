@@ -15,8 +15,11 @@ from app.config import settings
 from app.recommender.model import ClusterCF
 from app.recommender.data import DEFAULT_LINKS
 from app.recommender.report import REPORTS_DIR
-from app.schemas import HealthResponse, RatedMovie, RecommendationResponse, RecommendedMovie, UsersMeta
+from app.schemas import (
+    HealthResponse, RatedMovie, RecommendationResponse, RecommendedMovie, ShowcaseMovie, ShowcaseResponse, UsersMeta,
+)
 from app.services.history import HistoryRepo
+from app.services.showcase import Showcase, compute_showcase
 from app.services.tmdb import create_tmdb_client
 
 logging.basicConfig(level=logging.INFO)
@@ -36,6 +39,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.imdb_map = load_imdb_map()
     app.state.tmdb = create_tmdb_client()
     app.state.history = HistoryRepo()
+    df = app.state.history.ratings
+    app.state.showcase = compute_showcase(df, n=12) if df is not None else None
     yield
     await app.state.tmdb.aclose()
     await app.state.history.aclose()
@@ -123,6 +128,33 @@ async def recommend(
             RecommendedMovie(item_id=i, tmdb_id=model.tmdb_map.get(i), rank=n, predicted_rating=round(s, 3), **info)
             for n, ((i, s), info) in enumerate(zip(recs, rec_info), start=1)
         ],
+    )
+
+
+@app.get("/api/movies/showcase", response_model=ShowcaseResponse)
+async def showcase(request: Request) -> ShowcaseResponse:
+    """Film untuk landing page sebelum user memasukkan ID: terbanyak dirating dan paling disukai."""
+    sc: Showcase | None = request.app.state.showcase
+    if sc is None:
+        raise HTTPException(status_code=503, detail="Data rating belum tersedia")
+    model: ClusterCF | None = request.app.state.model
+    tmdb_map = model.tmdb_map if model is not None else {}
+    imdb = request.app.state.imdb_map
+
+    async def enrich(items: list) -> list[ShowcaseMovie]:
+        info = await request.app.state.tmdb.many(
+            [tmdb_map.get(x.item_id) for x in items], [imdb.get(x.item_id) for x in items]
+        )
+        return [
+            ShowcaseMovie(item_id=x.item_id, tmdb_id=tmdb_map.get(x.item_id), n_ratings=x.n_ratings,
+                          avg_rating=x.avg_rating, **i)
+            for x, i in zip(items, info)
+        ]
+
+    return ShowcaseResponse(
+        most_watched=await enrich(sc.most_watched),
+        top_rated=await enrich(sc.top_rated),
+        n_ratings=sc.n_ratings, n_users=sc.n_users, n_movies=sc.n_movies,
     )
 
 

@@ -19,6 +19,19 @@ class RatedMovie(Movie):
     rating: float
 
 
+class ShowcaseMovie(Movie):
+    n_ratings: int = Field(description="Jumlah rating di dataset")
+    avg_rating: float = Field(description="Rata-rata rating 0.5–5")
+
+
+class ShowcaseResponse(BaseModel):
+    most_watched: list[ShowcaseMovie] = Field(description="Film dengan rating terbanyak")
+    top_rated: list[ShowcaseMovie] = Field(description="Rata-rata Bayesian tertinggi")
+    n_ratings: int
+    n_users: int
+    n_movies: int
+
+
 class RecommendationResponse(BaseModel):
     user_id: int
     cluster: int
