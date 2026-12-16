@@ -1,0 +1,30 @@
+# --- Rahasia: jangan pernah di-commit ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# --- Node / Vite ---
+node_modules/
+dist/
+*.local
+
+# --- Dataset Kaggle & model hasil training (besar, dibuat ulang lokal) ---
+datasets/*
+!datasets/README.md
+backend/data/processed/
+backend/models/*
+!backend/models/.gitkeep
+
+# --- Editor / OS ---
+.vscode/
+.claude/
+.idea/
+.DS_Store
+Thumbs.db

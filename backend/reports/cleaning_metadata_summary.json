@@ -1,0 +1,27 @@
+{
+  "movies_metadata": {
+    "baris_mentah": 45466,
+    "baris_bersih": 45430,
+    "dibuang": 36
+  },
+  "credits": {
+    "baris_mentah": 45476,
+    "baris_bersih": 45429,
+    "dibuang": 47
+  },
+  "keywords": {
+    "baris_mentah": 46419,
+    "baris_bersih": 45429,
+    "dibuang": 990
+  },
+  "cakupan_film_rating": {
+    "film_di_links_clean": 9066,
+    "punya_tmdbId": 9053,
+    "punya_metadata_bersih": 9025
+  },
+  "output": [
+    "movies_metadata_clean.csv",
+    "credits_clean.csv",
+    "keywords_clean.csv"
+  ]
+}

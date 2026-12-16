@@ -1,0 +1,19 @@
+{
+  "ratings": {
+    "baris_mentah": 100004,
+    "baris_bersih": 100004,
+    "dibuang": 0,
+    "jumlah_user": 671,
+    "jumlah_film": 9066
+  },
+  "links": {
+    "baris_mentah": 9125,
+    "baris_bersih": 9066,
+    "dibuang": 59,
+    "film_tanpa_tmdbId": 13
+  },
+  "output": [
+    "ratings_clean.csv",
+    "links_clean.csv"
+  ]
+}
