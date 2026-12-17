@@ -110,7 +110,7 @@ def genre_affinity(d: Deps, st: UserState) -> list[str]:
     return sorted(big, key=key, reverse=True)
 
 
-async def build_browse(d: Deps, user_id: int) -> tuple[HeroMovie | None, list[BrowseRow]]:
+async def build_browse(d: Deps, user_id: int, n_heroes: int = 3) -> tuple[list[HeroMovie], list[BrowseRow]]:
     st = user_state(d, user_id)
     plan: list[tuple[str, str, list[int]]] = []
 
@@ -143,14 +143,12 @@ async def build_browse(d: Deps, user_id: int) -> tuple[HeroMovie | None, list[Br
     info = await enrich(d, all_ids)
     rows = [BrowseRow(key=k, title=t, items=[card(d, i, info.get(i, {}), st) for i in ids]) for k, t, ids in plan]
 
-    hero = None
-    for i in recs[:8]:
-        if info.get(i, {}).get("backdrop_url"):
-            hero = card(d, i, info[i], st, HeroMovie, **hero_extra(d, i, info[i]))
-            break
-    if hero is None and recs:
-        hero = card(d, recs[0], info.get(recs[0], {}), st, HeroMovie, **hero_extra(d, recs[0], info.get(recs[0], {})))
-    return hero, rows
+    # Billboard bergilir: rekomendasi teratas yang punya gambar latar (backdrop), maksimal n_heroes film.
+    picks = [i for i in recs[:12] if info.get(i, {}).get("backdrop_url")][:n_heroes]
+    if not picks and recs:
+        picks = [recs[0]]
+    heroes = [card(d, i, info.get(i, {}), st, HeroMovie, **hero_extra(d, i, info.get(i, {}))) for i in picks]
+    return heroes, rows
 
 
 def review_out(r: Review) -> ReviewOut:

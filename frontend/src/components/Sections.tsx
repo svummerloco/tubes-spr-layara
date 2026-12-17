@@ -13,6 +13,8 @@ const WRAP = "mx-auto max-w-[1440px] px-5 md:px-20";
 /* ---------- 02 Keunggulan (bg #141110, 4 kolom 290 px, gap 40) ---------- */
 
 export const Benefits = memo(function Benefits() {
+  // Item aktif = yang sedang di-hover/difokus. Garis merah ikut pindah; tanpa interaksi kembali ke 01.
+  const [active, setActive] = useState(0);
   return (
     <section id="keunggulan" aria-labelledby="keunggulan-title" className="cv-auto scroll-mt-24 bg-ink-2 py-24 md:py-[120px]">
       <div className={WRAP}>
@@ -20,24 +22,44 @@ export const Benefits = memo(function Benefits() {
         <h2 id="keunggulan-title" className={`reveal mt-5 max-w-[760px] ${H2}`} style={delay(80)}>
           Lebih sedikit memilih, lebih banyak menonton.
         </h2>
-        <ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-          {BENEFITS.map((b, i) => (
-            <li key={b.title} className="reveal group relative flex flex-col gap-3 pt-6" style={delay(i * 110)}>
-              {/* Garis atas: 01 merah seperti desain; lainnya cream 20% yang terisi merah dari kiri saat hover. */}
-              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-cream/20" />
-              <span
-                aria-hidden="true"
-                className={`absolute inset-x-0 top-0 h-0.5 origin-left bg-brand transition-[scale] duration-500 ease-out ${
-                  i === 0 ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"
-                }`}
-              />
-              <span className="text-[20px] font-bold leading-[1.5] text-accent transition-[translate] duration-300 ease-out group-hover:translate-x-1">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <h3 className="text-[20px] font-bold leading-[26px] text-cream">{b.title}</h3>
-              <p className="text-[15px] leading-6 text-cream/65">{b.body}</p>
-            </li>
-          ))}
+        <ol
+          className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4"
+          onPointerLeave={() => setActive(0)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setActive(0);
+          }}
+        >
+          {BENEFITS.map((b, i) => {
+            const on = active === i;
+            return (
+              <li
+                key={b.title}
+                tabIndex={0}
+                onPointerEnter={() => setActive(i)}
+                onFocus={() => setActive(i)}
+                className="reveal relative flex flex-col gap-3 rounded-[2px] pt-6 outline-none focus-visible:ring-2 focus-visible:ring-cream/60 focus-visible:ring-offset-8 focus-visible:ring-offset-ink-2"
+                style={delay(i * 110)}
+              >
+                {/* Garis atas cream 20%; garis merah terisi dari kiri hanya di item aktif (default 01 seperti desain). */}
+                <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-cream/20" />
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-x-0 top-0 h-0.5 bg-brand transition-[scale] duration-500 ease-out ${
+                    on ? "origin-left scale-x-100" : "origin-right scale-x-0"
+                  }`}
+                />
+                <span
+                  className={`text-[20px] font-bold leading-[1.5] text-accent transition-[translate] duration-300 ease-out ${
+                    on ? "translate-x-1" : ""
+                  }`}
+                >
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <h3 className="text-[20px] font-bold leading-[26px] text-cream">{b.title}</h3>
+                <p className="text-[15px] leading-6 text-cream/65">{b.body}</p>
+              </li>
+            );
+          })}
         </ol>
       </div>
     </section>
@@ -143,7 +165,10 @@ export const Cta = memo(function Cta({ onSignIn }: { onSignIn: () => void }) {
 const FOOTER_COLS = [
   { title: "JELAJAHI", links: [["Beranda", "#beranda"], ["Terpopuler", "#film"], ["Rating tertinggi", "#rating-tertinggi"]] },
   { title: "AKUN", links: [["Sign in", "#/masuk"], ["Masuk dengan User ID", "#/masuk"]] },
-  { title: "BANTUAN", links: [["FAQ", "#faq"], ["Keunggulan", "#keunggulan"]] },
+  {
+    title: "BANTUAN",
+    links: [["FAQ", "#faq"], ["Keunggulan", "#keunggulan"], ["Laporan clustering", "#/laporan"]],
+  },
 ] as const;
 
 export const Footer = memo(function Footer() {

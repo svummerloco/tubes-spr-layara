@@ -1,5 +1,6 @@
 import type {
   BrowseResponse,
+  ClusteringReport,
   MovieDetail,
   RecommendationResponse,
   ReviewSaved,
@@ -61,6 +62,7 @@ export const api = {
   recommendations: (userId: number, k: number, signal?: AbortSignal) =>
     request<RecommendationResponse>(`/api/users/${userId}/recommendations?k=${k}`, { signal }),
   usersMeta: (signal?: AbortSignal) => getCached<UsersMeta>("/api/users/meta", signal),
+  clusteringReport: (signal?: AbortSignal) => getCached<ClusteringReport>("/api/report/clustering", signal),
   showcase: (signal?: AbortSignal) => getCached<ShowcaseResponse>("/api/movies/showcase", signal),
   // Riwayat tonton & review bisa berubah: selalu diambil ulang.
   browse: (userId: number, signal?: AbortSignal) => request<BrowseResponse>(`/api/users/${userId}/browse`, { signal }),

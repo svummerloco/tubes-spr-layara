@@ -73,6 +73,7 @@ export interface BrowseRow {
 export interface BrowseResponse {
   user_id: number;
   hero: HeroMovie | null;
+  heroes: HeroMovie[];
   rows: BrowseRow[];
   n_watched: number;
   n_reviews: number;
@@ -105,4 +106,48 @@ export interface ReviewSaved {
   item_id: number;
   review: Review | null;
   storage: Storage;
+}
+
+/* ---------- Laporan clustering (/api/report/clustering) ---------- */
+
+export type MetricKey = "RMSE" | "MAE" | "Precision@10" | "Recall@10" | "NDCG@10";
+export interface MeanStd {
+  mean: number;
+  std: number;
+}
+export type ReportSummaryRow = { model: string } & Record<MetricKey, MeanStd | null>;
+export type ReportFoldRow = { fold: number; n_clusters: number; model: string } & Record<MetricKey, number | null>;
+export type ReportTuningRow = { n_clusters: number } & Record<MetricKey, number>;
+
+export interface ClusterInfo {
+  id: number;
+  n_users: number;
+  share?: number;
+  avg_user_mean?: number | null;
+  median_ratings_per_user?: number | null;
+  total_ratings?: number;
+  top_genres?: Array<{ genre: string; share: number; lift: number }>;
+  top_films?: Array<{ item_id: number; title: string; year: string | null; deviation: number; raters: number }>;
+}
+
+export interface ClusteringReport {
+  config: { n_clusters: number | null; folds: number | null; k: number | null; threshold_relevan: number | null };
+  dataset: {
+    jumlah_rating: number;
+    jumlah_user: number;
+    jumlah_item: number;
+    sparsity_persen: number;
+    rating_rata2: number;
+    rating_per_user_min_median_max: [number, number, number];
+    distribusi_rating: Record<string, number>;
+  } | null;
+  summary: ReportSummaryRow[];
+  per_fold: ReportFoldRow[];
+  tuning: ReportTuningRow[];
+  model_loaded: boolean;
+  inertia: number | null;
+  silhouette: number | null;
+  clusters: ClusterInfo[];
+  /** [x, y, cluster, user_id] */
+  projection: { explained_variance: [number, number]; points: Array<[number, number, number, number]> } | null;
 }

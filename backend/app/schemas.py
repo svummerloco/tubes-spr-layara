@@ -85,7 +85,8 @@ class BrowseRow(BaseModel):
 
 class BrowseResponse(BaseModel):
     user_id: int
-    hero: HeroMovie | None
+    hero: HeroMovie | None = Field(description="Film billboard pertama (sama dengan heroes[0])")
+    heroes: list[HeroMovie] = Field(default_factory=list, description="Film billboard bergilir (maks. 3)")
     rows: list[BrowseRow]
     n_watched: int
     n_reviews: int

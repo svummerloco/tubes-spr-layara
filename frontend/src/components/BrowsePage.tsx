@@ -97,7 +97,15 @@ export function BrowsePage({ userId, initial, onSwitchUser, onLogout }: Props) {
           <BrowseSkeleton />
         ) : (
           <>
-            {data.hero && <Billboard hero={data.hero} userId={userId} onOpen={open} onActivity={onActivity} />}
+            {(data.heroes?.length || data.hero) && (
+              <Billboard
+                heroes={data.heroes?.length ? data.heroes : [data.hero!]}
+                userId={userId}
+                paused={film !== null}
+                onOpen={open}
+                onActivity={onActivity}
+              />
+            )}
             <div className="relative z-10 -mt-16 flex flex-col gap-10 pb-24 md:-mt-28 md:gap-12">
               {data.rows.map((row, i) => (
                 <PosterRow key={row.key} row={row} onOpen={open} eager={i === 0} />
@@ -158,20 +166,52 @@ const BrowseNav = memo(function BrowseNav({
   );
 });
 
+const SLIDE_MS = 8000;
+
+/** Billboard bergilir: film 1 → 2 → 3 → kembali ke 1. Hanya opacity yang dianimasikan (murah untuk GPU). */
 const Billboard = memo(function Billboard({
-  hero,
+  heroes,
   userId,
+  paused: externallyPaused,
   onOpen,
   onActivity,
 }: {
-  hero: HeroMovie;
+  heroes: HeroMovie[];
   userId: number;
+  paused: boolean;
   onOpen: (id: number) => void;
   onActivity: () => void;
 }) {
-  const title = movieTitle(hero);
+  const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [userPaused, setUserPaused] = useState(
+    () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+  );
+  const [hidden, setHidden] = useState(() => document.visibilityState === "hidden");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onVis = () => setHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  const count = heroes.length;
+  const i = index < count ? index : 0;
+  const hero = heroes[i];
+  const title = movieTitle(hero);
+  const rotating = count > 1;
+  const paused = !rotating || userPaused || hovered || hidden || externallyPaused;
+
+  const go = useCallback(
+    (to: number) => {
+      setIndex(((to % count) + count) % count);
+      setStatus(null);
+    },
+    [count],
+  );
+
   const watch = async () => {
     setBusy(true);
     try {
@@ -188,31 +228,58 @@ const Billboard = memo(function Billboard({
       setBusy(false);
     }
   };
-  const small = tmdbSize(hero.backdrop_url, "w780");
-  const large = tmdbSize(hero.backdrop_url, "w1280");
+
   return (
-    <section aria-labelledby="billboard-title" className="relative flex min-h-[560px] items-end overflow-hidden md:h-[82vh] md:max-h-[820px]">
+    <section
+      aria-roledescription="carousel"
+      aria-label="Film pilihan untukmu"
+      className="relative flex min-h-[560px] items-end overflow-hidden md:h-[82vh] md:max-h-[820px]"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHovered(false);
+      }}
+    >
       <div aria-hidden="true" className="absolute inset-0">
-        {small ? (
-          <img
-            src={small}
-            srcSet={`${small} 780w, ${large} 1280w`}
-            sizes="100vw"
-            alt=""
-            fetchPriority="high"
-            decoding="async"
-            className="size-full object-cover object-top"
-          />
-        ) : (
-          <div className="size-full" style={{ background: "radial-gradient(ellipse 78% 105% at 72% 30%, #5C1D1B 0%, #0E0C0B 100%)" }} />
-        )}
+        {heroes.map((h, n) => {
+          const small = tmdbSize(h.backdrop_url, "w780");
+          const large = tmdbSize(h.backdrop_url, "w1280");
+          return (
+            <div
+              key={h.item_id}
+              className={`absolute inset-0 transition-opacity duration-1000 ease-out ${n === i ? "opacity-100" : "opacity-0"}`}
+            >
+              {small ? (
+                <img
+                  src={small}
+                  srcSet={`${small} 780w, ${large} 1280w`}
+                  sizes="100vw"
+                  alt=""
+                  fetchPriority={n === 0 ? "high" : "low"}
+                  decoding="async"
+                  className="size-full object-cover object-top"
+                />
+              ) : (
+                <div className="size-full" style={{ background: "radial-gradient(ellipse 78% 105% at 72% 30%, #5C1D1B 0%, #0E0C0B 100%)" }} />
+              )}
+            </div>
+          );
+        })}
         <div className="absolute inset-0 bg-linear-to-r from-ink via-ink/70 to-transparent md:via-ink/45" />
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-ink via-ink/60 to-transparent" />
       </div>
-      <div className="relative flex w-full max-w-[640px] flex-col gap-4 px-5 pb-28 pt-32 md:px-12 md:pb-40">
-        <p className="rise text-[12px] font-bold uppercase tracking-[2.4px] text-accent">Paling cocok untukmu</p>
+      <div
+        key={hero.item_id}
+        role="group"
+        aria-roledescription="slide"
+        aria-label={`${i + 1} dari ${count}`}
+        className="relative flex w-full max-w-[640px] flex-col gap-4 px-5 pb-28 pt-32 md:px-12 md:pb-40"
+      >
+        <p className="rise text-[12px] font-bold uppercase tracking-[2.4px] text-accent">
+          {i === 0 ? "Paling cocok untukmu" : `Pilihan #${i + 1} untukmu`}
+        </p>
         <h1
-          id="billboard-title"
           className="rise line-clamp-3 text-[40px] font-bold leading-[1.02] tracking-[-1.5px] text-cream md:text-[64px]"
           style={{ "--d": "60ms" } as CSSProperties}
         >
@@ -249,6 +316,45 @@ const Billboard = memo(function Billboard({
           {status}
         </p>
       </div>
+      {rotating && (
+        <div className="absolute bottom-24 right-5 z-10 flex items-center gap-1 md:bottom-36 md:right-12">
+          <button
+            type="button"
+            onClick={() => setUserPaused((p) => !p)}
+            aria-label={userPaused ? "Putar pergantian film" : "Jeda pergantian film"}
+            className="grid size-11 place-items-center rounded-full text-cream/75 transition-colors duration-200 hover:text-cream focus-visible:outline-2 focus-visible:outline-cream"
+          >
+            {userPaused ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z" fill="currentColor" /></svg>
+            )}
+          </button>
+          {heroes.map((h, n) => (
+            <button
+              key={h.item_id}
+              type="button"
+              onClick={() => go(n)}
+              aria-label={`Film ${n + 1}: ${movieTitle(h)}`}
+              aria-current={n === i ? "true" : undefined}
+              className="group/dot grid h-11 w-9 place-items-center md:w-12"
+            >
+              <span className="relative block h-1 w-full overflow-hidden rounded-full bg-cream/25 transition-colors group-hover/dot:bg-cream/45">
+                {n === i ? (
+                  // Bilah progres = timer: saat animasinya selesai, pindah ke film berikutnya. Dijeda dengan
+                  // animation-play-state, jadi tidak ada setInterval dan tidak ada render ulang per frame.
+                  <span
+                    key={`${h.item_id}-${index}`}
+                    className="billboard-progress absolute inset-0 origin-left rounded-full bg-cream"
+                    style={{ animationDuration: `${SLIDE_MS}ms`, animationPlayState: paused ? "paused" : "running" }}
+                    onAnimationEnd={() => go(i + 1)}
+                  />
+                ) : null}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 });

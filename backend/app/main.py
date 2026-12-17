@@ -24,6 +24,7 @@ from app.schemas import (
 from app.services.activity import ActivityStore
 from app.services.browse import Deps, build_browse, build_detail, review_out, top_items, user_state
 from app.services.catalog import Catalog
+from app.services.clustering_report import build_clustering_report
 from app.services.history import HistoryRepo
 from app.services.showcase import Showcase, compute_showcase
 from app.services.tmdb import create_tmdb_client
@@ -48,6 +49,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     df = app.state.history.ratings
     app.state.showcase = compute_showcase(df, n=12) if df is not None else None
     app.state.catalog = Catalog.build(df)
+    app.state.clustering_report = None  # dihitung saat dashboard pertama kali dibuka
     app.state.activity = ActivityStore(settings.supabase_db_url)
     await app.state.activity.start()
     # Isi cache TMDB untuk film landing page di latar, supaya pengunjung pertama tidak menunggu ~2 detik.
@@ -202,6 +204,19 @@ async def metrics() -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@app.get("/api/report/clustering")
+async def clustering_report(request: Request, response: Response) -> dict[str, Any]:
+    """Laporan ClusterCF / K-Means untuk halaman dashboard: ukuran cluster, metrik CV, tuning, profil cluster."""
+    s = request.app.state
+    if s.clustering_report is None:
+        # Silhouette & SVD butuh ~1 detik: dihitung sekali di thread agar event loop tidak terblokir.
+        s.clustering_report = await asyncio.to_thread(
+            build_clustering_report, s.model, s.catalog, s.history.ratings, REPORTS_DIR
+        )
+    response.headers["Cache-Control"] = STATIC_CACHE
+    return s.clustering_report
+
+
 # ---------------------------------------------------------------- jelajah, detail film, tonton, review
 
 UserId = Annotated[int, Path(gt=0, le=10_000_000)]
@@ -229,10 +244,10 @@ def known_movie(request: Request, item_id: int) -> None:
 async def browse(request: Request, response: Response, user_id: UserId) -> BrowseResponse:
     """Halaman setelah login: film utama + baris rekomendasi, riwayat, populer, rating tertinggi, per genre."""
     known_user(request, user_id)
-    hero, rows = await build_browse(deps(request), user_id)
+    heroes, rows = await build_browse(deps(request), user_id)
     act: ActivityStore = request.app.state.activity
     response.headers["Cache-Control"] = NO_STORE
-    return BrowseResponse(user_id=user_id, hero=hero, rows=rows, n_watched=len(act.watched(user_id)),
+    return BrowseResponse(user_id=user_id, hero=heroes[0] if heroes else None, heroes=heroes, rows=rows, n_watched=len(act.watched(user_id)),
                           n_reviews=len(act.user_reviews(user_id)))
 
 

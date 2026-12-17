@@ -10,15 +10,18 @@ import type { BrowseResponse, ShowcaseResponse, UsersMeta } from "./types";
 // Halaman Sign in dan halaman jelajah dimuat terpisah (code splitting): landing tidak ikut mengunduhnya.
 const SignInPage = lazy(() => import("./components/SignInPage").then((m) => ({ default: m.SignInPage })));
 const BrowsePage = lazy(() => import("./components/BrowsePage").then((m) => ({ default: m.BrowsePage })));
+const ReportPage = lazy(() => import("./components/ReportPage").then((m) => ({ default: m.ReportPage })));
 
 const SIGNIN_HASH = "#/masuk";
 const BROWSE_HASH = "#/jelajah";
+const REPORT_HASH = "#/laporan";
 const USER_KEY = "layara.userId";
-type View = "landing" | "signin" | "browse";
+type View = "landing" | "signin" | "browse" | "report";
 
 function currentView(): View {
   const h = window.location.hash;
   if (h === SIGNIN_HASH) return "signin";
+  if (h === REPORT_HASH) return "report";
   if (h.startsWith(BROWSE_HASH)) return "browse";
   return "landing";
 }
@@ -37,10 +40,18 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const inflight = useRef<AbortController | null>(null);
+  const reportFromApp = useRef(false); // dashboard dibuka lewat link di dalam app (bukan URL langsung)
 
   // Tombol back/forward browser ikut berpindah halaman. Link #film, #faq dst. tetap di landing.
   useEffect(() => {
-    const onHash = () => setView(currentView());
+    const onHash = () => {
+      const v = currentView();
+      if (v === "report") {
+        reportFromApp.current = true;
+        window.scrollTo(0, 0);
+      }
+      setView(v);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -92,6 +103,12 @@ export default function App() {
     window.scrollTo(0, 0);
   }, []);
 
+  // Dari dashboard laporan: kembali ke halaman sebelumnya (landing atau beranda), atau ke landing kalau dibuka langsung.
+  const leaveReport = useCallback(() => {
+    if (reportFromApp.current) history.back();
+    else goLanding();
+  }, [goLanding]);
+
   const logout = useCallback(() => {
     localStorage.removeItem(USER_KEY);
     setUserId(null);
@@ -126,6 +143,14 @@ export default function App() {
       if (!ctrl.signal.aborted) setLoading(false);
     }
   }, []);
+
+  if (view === "report") {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-ink" />}>
+        <ReportPage onBack={leaveReport} />
+      </Suspense>
+    );
+  }
 
   if (view === "signin") {
     return (

@@ -170,6 +170,39 @@ body {
   animation-delay: var(--d, 0ms);
 }
 
+/* Bilah progres billboard: juga berfungsi sebagai timer pergantian film (lihat BrowsePage). */
+@keyframes billboard-progress {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+.billboard-progress {
+  animation-name: billboard-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+/* Batang grafik di dashboard laporan tumbuh sekali saat muncul (scale, bukan width/height). */
+@keyframes grow-x {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes grow-y {
+  from {
+    scale: 1 0;
+  }
+}
+.grow-x {
+  animation: grow-x 700ms var(--ease-out) both;
+}
+.grow-y {
+  animation: grow-y 700ms var(--ease-out) both;
+}
+
 /* Poster utama hero melayang masuk dari bawah dengan rotasi sedikit berlebih. */
 @keyframes poster-in {
   from {
@@ -228,6 +261,10 @@ body {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
+  }
+  /* Timer billboard harus tetap 8 detik (kalau user menekan putar), bukan 1 ms. */
+  .billboard-progress {
+    animation-duration: 8000ms !important;
   }
 }
 
