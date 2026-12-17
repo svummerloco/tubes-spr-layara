@@ -22,11 +22,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app.config import BASE_DIR
+from app.config import DATA_DIR
 
 log = logging.getLogger(__name__)
 
-LOCAL_FILE = BASE_DIR / "data" / "activity" / "activity.json"
+LOCAL_FILE = DATA_DIR / "activity" / "activity.json"
 RETRY_AFTER = 30.0
 
 

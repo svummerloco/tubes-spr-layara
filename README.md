@@ -63,8 +63,8 @@ Draf laporan: `docs/laporan/kerangka_laporan.md`.
 
 ## Deploy
 
-Backend ke Render (free, Docker) lewat `render.yaml` dan `deploy/render/`; frontend ke Vercel
-(root `frontend/`, env `VITE_API_URL`). Langkah lengkap: `deploy/render/README.md`.
+Frontend https://layara.vercel.app dan backend https://layara-api.vercel.app, keduanya di Vercel
+Hobby (gratis, tanpa kartu). Langkah lengkap: `deploy/README.md`.
 
 ## Rahasia
 

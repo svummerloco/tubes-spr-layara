@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,7 @@ RAW_RATINGS = DATASETS_DIR / "ratings_small.csv"
 RAW_LINKS = DATASETS_DIR / "links_small.csv"
 
 # Hasil cleaning (app/recommender/clean.py): backend/data/processed/ (tidak di-commit).
-PROCESSED_DIR = BACKEND_DIR / "data" / "processed"
+PROCESSED_DIR = Path(os.getenv("LAYARA_DATA_DIR", "").strip() or BACKEND_DIR / "data") / "processed"
 CLEAN_RATINGS = PROCESSED_DIR / "ratings_clean.csv"
 CLEAN_LINKS = PROCESSED_DIR / "links_clean.csv"
 

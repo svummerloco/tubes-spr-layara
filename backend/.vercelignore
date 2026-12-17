@@ -1,0 +1,12 @@
+# Tidak ikut bundle Vercel (rahasia, data besar, tes).
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+tests/
+data/
+models/*.joblib
+requirements-dev.txt

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from app.config import BASE_DIR, settings
+from app.config import DATA_DIR, settings
 
 log = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ BASE_URL = "https://api.themoviedb.org/3"
 IMAGE_BASE = "https://image.tmdb.org/t/p/w342"
 BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
 # Hasil TMDB disimpan di disk supaya restart server tidak mengulang ratusan request (tidak di-commit).
-CACHE_FILE = BASE_DIR / "data" / "cache" / "tmdb.json"
+CACHE_FILE = DATA_DIR / "cache" / "tmdb.json"
 
 
 class TmdbClient:

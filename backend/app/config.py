@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # folder backend/
 load_dotenv(BASE_DIR / ".env")
+# Folder data yang ditulis saat jalan (processed, cache, activity). Di Vercel diarahkan ke /tmp.
+DATA_DIR = Path(os.getenv("LAYARA_DATA_DIR", "").strip() or BASE_DIR / "data")
 
 
 @dataclass(frozen=True)

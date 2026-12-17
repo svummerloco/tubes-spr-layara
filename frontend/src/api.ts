@@ -23,7 +23,7 @@ const cache = new Map<string, unknown>();
 
 /**
  * URL backend. Saat dev kosong: /api/* diteruskan proxy Vite. Saat build produksi (Vercel) diisi lewat
- * environment variable VITE_API_URL, mis. https://layara-api.onrender.com (tanpa garis miring di akhir).
+ * environment variable VITE_API_URL, mis. https://layara-api.vercel.app (tanpa garis miring di akhir).
  */
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 
