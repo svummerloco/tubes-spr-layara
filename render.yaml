@@ -1,0 +1,29 @@
+# Blueprint Render untuk backend Layara (FastAPI). Lihat deploy/render/README.md.
+services:
+  - type: web
+    name: layara-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Secret: diisi di dashboard/API Render, tidak pernah di repo.
+      - key: TMDB_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_DB_URL
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: HF_DATA_REPO
+        value: addiht/layara-data
+      # URL frontend Vercel (boleh beberapa, pisah koma).
+      - key: FRONTEND_ORIGIN
+        sync: false

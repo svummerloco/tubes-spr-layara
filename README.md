@@ -61,6 +61,11 @@ npm run dev                           # http://localhost:5173
 Semua metrik dan tahapan program tersimpan di `backend/reports/` (lihat `backend/reports/README.md`).
 Draf laporan: `docs/laporan/kerangka_laporan.md`.
 
+## Deploy
+
+Backend ke Render (free, Docker) lewat `render.yaml` dan `deploy/render/`; frontend ke Vercel
+(root `frontend/`, env `VITE_API_URL`). Langkah lengkap: `deploy/render/README.md`.
+
 ## Rahasia
 
 `TMDB_API_KEY` dan key Supabase hanya ada di `backend/.env`, yang masuk `.gitignore`. Jangan

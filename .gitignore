@@ -31,4 +31,3 @@ backend/models/*
 .idea/
 .DS_Store
 Thumbs.db
-deploy/_space/
