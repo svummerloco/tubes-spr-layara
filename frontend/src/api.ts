@@ -21,8 +21,14 @@ export class ApiError extends Error {
  */
 const cache = new Map<string, unknown>();
 
+/**
+ * URL backend. Saat dev kosong: /api/* diteruskan proxy Vite. Saat build produksi (Vercel) diisi lewat
+ * environment variable VITE_API_URL, mis. https://<user>-layara-api.hf.space (tanpa garis miring di akhir).
+ */
+export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { accept: "application/json", ...init.headers } });
+  const res = await fetch(API_BASE + path, { ...init, headers: { accept: "application/json", ...init.headers } });
   if (!res.ok) {
     let detail = `Permintaan gagal (${res.status})`;
     try {

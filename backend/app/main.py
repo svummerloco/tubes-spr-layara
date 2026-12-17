@@ -90,7 +90,8 @@ def load_imdb_map() -> dict[int, str]:
 app = FastAPI(title="Layara API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_origin],
+    allow_origins=settings.frontend_origins,
+    allow_origin_regex=settings.frontend_origin_regex,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )

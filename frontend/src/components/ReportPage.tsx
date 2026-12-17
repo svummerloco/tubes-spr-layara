@@ -65,7 +65,7 @@ export function ReportPage({ onBack }: { onBack: () => void }) {
       .clusteringReport(signal)
       .then(setData)
       .catch(() => {
-        if (!signal?.aborted) setError("Laporan tidak bisa dimuat. Pastikan backend berjalan di localhost:8000.");
+        if (!signal?.aborted) setError("Laporan tidak bisa dimuat. Server mungkin sedang bangun, coba lagi sebentar.");
       });
   };
   useEffect(() => {

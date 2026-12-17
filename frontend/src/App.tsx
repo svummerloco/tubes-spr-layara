@@ -139,7 +139,7 @@ export default function App() {
           ? e.status === 404
             ? `${e.message}. Coba ID lain.`
             : e.message
-          : "Tidak bisa menghubungi server. Pastikan backend berjalan di localhost:8000.",
+          : "Tidak bisa menghubungi server. Server mungkin sedang bangun, coba lagi sebentar.",
       );
     } finally {
       if (!ctrl.signal.aborted) setLoading(false);

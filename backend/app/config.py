@@ -17,7 +17,8 @@ class Settings:
     supabase_url: str | None
     supabase_anon_key: str | None
     supabase_db_url: str | None
-    frontend_origin: str
+    frontend_origins: list[str]
+    frontend_origin_regex: str | None
     model_path: Path
 
 
@@ -32,6 +33,11 @@ settings = Settings(
     supabase_anon_key=_get("SUPABASE_ANON_KEY"),
     # Koneksi Postgres untuk menulis riwayat tonton & review (hanya backend; nilainya tidak pernah dicetak).
     supabase_db_url=_get("SUPABASE_DB_URL"),
-    frontend_origin=_get("FRONTEND_ORIGIN") or "http://localhost:5173",
+    # Boleh beberapa origin dipisah koma, mis. "https://layara.vercel.app,http://localhost:5173".
+    frontend_origins=[
+        o.strip().rstrip("/") for o in (_get("FRONTEND_ORIGIN") or "http://localhost:5173").split(",") if o.strip()
+    ],
+    # Opsional: regex untuk URL preview Vercel, mis. "https://layara-[a-z0-9-]+\.vercel\.app".
+    frontend_origin_regex=_get("FRONTEND_ORIGIN_REGEX"),
     model_path=BASE_DIR / (_get("MODEL_PATH") or "models/cluster_cf.joblib"),
 )
