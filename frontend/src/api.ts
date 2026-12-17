@@ -1,4 +1,4 @@
-import type { MetricsReport, RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
+import type { RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -6,7 +6,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Respons yang berhasil disimpan per URL selama tab terbuka: data dataset tidak berubah, jadi kembali ke
+ * landing page atau memilih user yang sama tidak memicu request (dan pencarian TMDB) ulang.
+ */
+const cache = new Map<string, unknown>();
+
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  if (cache.has(path)) return cache.get(path) as T;
   const res = await fetch(path, { signal, headers: { accept: "application/json" } });
   if (!res.ok) {
     let detail = `Permintaan gagal (${res.status})`;
@@ -18,7 +25,9 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     }
     throw new ApiError(res.status, detail);
   }
-  return (await res.json()) as T;
+  const data = (await res.json()) as T;
+  cache.set(path, data);
+  return data;
 }
 
 export function parseUserId(raw: string): number | null {
@@ -32,6 +41,5 @@ export const api = {
   recommendations: (userId: number, k: number, signal?: AbortSignal) =>
     getJson<RecommendationResponse>(`/api/users/${userId}/recommendations?k=${k}`, signal),
   usersMeta: (signal?: AbortSignal) => getJson<UsersMeta>("/api/users/meta", signal),
-  metrics: (signal?: AbortSignal) => getJson<MetricsReport>("/api/metrics", signal),
   showcase: (signal?: AbortSignal) => getJson<ShowcaseResponse>("/api/movies/showcase", signal),
 };

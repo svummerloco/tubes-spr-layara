@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { NAV_LINKS } from "../design";
 import { useActiveSection } from "../hooks";
 import { Button, Logo } from "./ui";
 
 interface Props {
   userId: number | null;
-  cluster: number | null;
   onSignIn: () => void;
   onChangeUser: () => void;
 }
@@ -16,7 +15,7 @@ interface Props {
  */
 const SECTION_IDS = NAV_LINKS.map((l) => l.href.slice(1));
 
-export function Nav({ userId, cluster, onSignIn, onChangeUser }: Props) {
+export const Nav = memo(function Nav({ userId, onSignIn, onChangeUser }: Props) {
   const [stuck, setStuck] = useState(false);
   const active = useActiveSection(SECTION_IDS);
 
@@ -70,10 +69,7 @@ export function Nav({ userId, cluster, onSignIn, onChangeUser }: Props) {
           </div>
         ) : (
           <div className="flex items-center gap-3">
-            <span className="hidden text-right text-[13px] leading-[1.4] text-cream/65 sm:block">
-              <span className="block font-bold text-cream">User {userId}</span>
-              cluster {cluster}
-            </span>
+            <span className="hidden text-[13px] font-bold leading-[1.4] text-cream sm:block">User {userId}</span>
             <Button look="secondary" size="sm" onClick={onChangeUser}>
               Ganti user
             </Button>
@@ -82,4 +78,4 @@ export function Nav({ userId, cluster, onSignIn, onChangeUser }: Props) {
       </nav>
     </header>
   );
-}
+});

@@ -204,8 +204,8 @@ export const Poster = memo(function Poster({
           <p className="line-clamp-3 text-[19px] font-bold leading-[22px] text-cream">{title}</p>
           {meta && <p className="mt-1 text-[11px] leading-[1.5] tracking-[0.4px] text-cream/65">{meta}</p>}
           {hint && (
-            <p className="grid grid-rows-[0fr] text-[11px] font-bold leading-[1.5] tracking-[0.4px] text-accent transition-[grid-template-rows] duration-300 ease-out group-hover/poster:grid-rows-[1fr]">
-              <span className="overflow-hidden">{hint}</span>
+            <p className="text-[11px] font-bold leading-[1.5] tracking-[0.4px] text-accent opacity-0 translate-y-1 transition-[opacity,translate] duration-300 ease-out group-hover/poster:translate-y-0 group-hover/poster:opacity-100">
+              {hint}
             </p>
           )}
         </figcaption>
@@ -218,7 +218,7 @@ export function PosterSkeleton({ featured }: { featured?: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className={`skeleton shrink-0 rounded-[4px] ${featured ? "h-[375px] w-[250px]" : "h-[252px] w-[168px]"}`}
+      className={`skeleton relative shrink-0 rounded-[4px] ${featured ? "h-[375px] w-[250px]" : "h-[252px] w-[168px]"}`}
     />
   );
 }

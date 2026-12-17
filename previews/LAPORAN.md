@@ -1,3 +1,41 @@
+# Update 17 Des 2026: Supabase, tanpa "cara kerja", performa
+
+## Hasil
+- **Supabase aktif.** Tabel `movies` (9.066 baris) dan `ratings` (100.004 baris), jumlah barisnya sama dengan CSV. Riwayat rating di web dibaca dari Supabase (`history_source: "supabase"`). Kalau Supabase gagal, kosong, atau belum diisi, web otomatis memakai CSV lokal (ada 4 tes untuk ini).
+- **Tidak ada lagi penjelasan cara kerja model.** Dihapus: section Cara kerja, menu nav, link footer, tombol "Cara kerjanya" di CTA, FAQ "Bagaimana Layara tahu…", teks ClusterCF/KMeans/cluster di hero, nav, subjudul baris, angka "kelompok selera", kalimat "penonton yang seleranya mirip", dan komponen Hasil pengujian yang tersembunyi.
+- **Penggantinya: section "Film dengan rating tertinggi"** (`#rating-tertinggi`, juga di nav dan footer). Berisi 12 film dengan rata-rata rating tertinggi dari data ratings (film yang penilainya sedikit ditimbang turun), poster TMDB, peringkat, ★ rata-rata, dan jumlah penilai. Baris "Paling disukai" yang dulu ada di section Film dipindah ke sini supaya tidak dobel. Poster belum bisa diklik karena halaman detail film belum ada.
+- **Lebih ringan.** Lighthouse 12.8 (headless Chrome, build produksi), build lama dan baru diukur bergantian, median 5× mobile dan 3× desktop:
+
+| Ukuran | Mobile sebelum | Mobile sesudah | Desktop sebelum | Desktop sesudah |
+|---|---|---|---|---|
+| Total Blocking Time | 2.453 ms | 1.584 ms (−35%) | 585 ms | 403 ms (−31%) |
+| Kerja main thread | 6,4 s | 4,9 s (−23%) | 1,9 s | 1,4 s (−23%) |
+| Paint/render | 446 ms | 166 ms (−63%) | 103 ms | 38 ms (−63%) |
+| Animasi non-composited | 52 | 0 | 63 | 1 |
+| Elemen DOM | 813 | 688 | 798 | 674 |
+| Skor performa | 62 | 62 | 74 | 80 |
+| JS awal (gzip) | 84,8 kB | 82,7 kB + 2,3 kB halaman Sign in terpisah | | |
+| `/api/movies/showcase` pertama setelah server start | 2,36 s | 0,005 s | | |
+
+Catatan pengukuran: PC ini sering tersendat. Ada satu run dengan task "unattributable" 7 detik, jadi skor per run bisa naik-turun 20–30 poin. Yang konsisten di semua putaran: TBT, paint, animasi non-composited, dan DOM. Skor desktop pada putaran kedua justru terbalik (85 → 75), jadi skor tidak dipakai sebagai patokan. FCP/LCP tidak berubah berarti (sekitar 2,4–2,9 s mobile, sekitar 0,75 s desktop) karena dibatasi jaringan dan font.
+
+## Penyebab lag dan perbaikannya
+1. **Kilau skeleton.** Animasi `background-position` berjalan terus di tiap poster yang belum dimuat (58 sekaligus), termasuk poster lazy di luar layar yang tidak pernah dimuat. Akibatnya repaint tiap frame. Sekarang pakai `transform` di `::after` (dikerjakan compositor).
+2. **Reveal dan count-up.** `useReveal` menjalankan `querySelectorAll` di setiap mutasi DOM. Count-up angka memanggil `setState` 60× per detik, jadi pemindaian itu ikut jalan tiap frame. Sekarang count-up menulis teks langsung ke elemen (tanpa render React), dan pemindaian hanya jalan kalau ada elemen baru, paling banyak sekali per frame.
+3. **Parallax kursor di hero.** Lapisan yang digeser tidak punya layer sendiri, jadi setiap gerakan mouse me-repaint dinding poster yang di-blur. Sekarang diberi `will-change: transform`.
+4. **Hover poster.** Sebelumnya menganimasikan `box-shadow` (paint) dan `grid-template-rows` (layout). Sekarang hanya `translate` dan `opacity`.
+5. **Render ulang React.** Semua section dibungkus `memo`, dan request `/api/metrics` dihapus (dulu hanya dipakai untuk teks cluster).
+6. **Request berulang.** Respons API di-cache per URL di frontend, ditambah `Cache-Control: max-age=600` untuk showcase dan meta. Cache poster TMDB untuk landing page diisi di latar saat backend start.
+7. **Code splitting.** Halaman Sign in dimuat dengan `React.lazy`.
+
+Yang dicoba lalu dibatalkan:
+- **`srcset` TMDB (w154/w185/w500).** Jumlah gambar jadi 42, bukan 19, karena poster yang sama tampil di beberapa tempat dengan URL berbeda dan tidak lagi berbagi cache. w342 tetap dipakai: pas untuk poster 168 px di layar 2×.
+- **`fetchpriority="high"` untuk poster hero.** LCP mobile malah memburuk karena poster itu tersembunyi di mobile tapi tetap diunduh.
+
+Screenshot `10-cara-kerja.png` dan bagian laporan lama di bawah menggambarkan versi sebelumnya.
+
+---
+
 # Laporan Layara: landing page diperluas, poster asli, animasi
 
 ## Hasil

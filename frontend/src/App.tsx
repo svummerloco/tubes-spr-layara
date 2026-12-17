@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import { FilmSection } from "./components/FilmSection";
+import { FilmSection, TopRatedSection } from "./components/FilmSection";
 import { Hero } from "./components/Hero";
 import { Nav } from "./components/Nav";
-import { Benefits, Cta, Faq, Footer, HowItWorks, PosterParallax, StatsBand } from "./components/Sections";
-import { SignInPage } from "./components/SignInPage";
+import { Benefits, Cta, Faq, Footer, PosterParallax, StatsBand } from "./components/Sections";
 import { useReveal } from "./hooks";
-import type { MetricsReport, RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
+import type { RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
+
+// Halaman Sign in dimuat terpisah (code splitting): landing page tidak ikut mengunduhnya.
+const SignInPage = lazy(() => import("./components/SignInPage").then((m) => ({ default: m.SignInPage })));
 
 const SIGNIN_HASH = "#/masuk";
 type View = "landing" | "signin";
@@ -18,7 +20,6 @@ function currentView(): View {
 export default function App() {
   const [view, setView] = useState<View>(currentView);
   const [meta, setMeta] = useState<UsersMeta | null>(null);
-  const [metrics, setMetrics] = useState<MetricsReport | null>(null);
   const [showcase, setShowcase] = useState<ShowcaseResponse | null>(null);
   const [result, setResult] = useState<RecommendationResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,11 +38,9 @@ export default function App() {
     const ctrl = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
     const load = (attempt: number) => {
-      Promise.all([api.usersMeta(ctrl.signal), api.metrics(ctrl.signal)])
-        .then(([m, r]) => {
-          setMeta(m);
-          setMetrics(r);
-        })
+      api
+        .usersMeta(ctrl.signal)
+        .then(setMeta)
         .catch(() => {
           if (ctrl.signal.aborted) return;
           // Backend mungkin masih memuat model saat halaman dibuka: coba lagi sebentar.
@@ -107,14 +106,16 @@ export default function App() {
 
   if (view === "signin") {
     return (
-      <SignInPage
-        meta={meta}
-        loading={loading}
-        serverError={error}
-        initialK={k}
-        onSubmit={handleSubmit}
-        onBack={goLanding}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-ink" />}>
+        <SignInPage
+          meta={meta}
+          loading={loading}
+          serverError={error}
+          initialK={k}
+          onSubmit={handleSubmit}
+          onBack={goLanding}
+        />
+      </Suspense>
     );
   }
 
@@ -128,7 +129,6 @@ export default function App() {
       </a>
       <Nav
         userId={result?.user_id ?? null}
-        cluster={result?.cluster ?? null}
         onSignIn={goSignIn}
         onChangeUser={goSignIn}
       />
@@ -136,16 +136,14 @@ export default function App() {
         <Hero
           result={result}
           showcase={showcase}
-          nClusters={metrics?.n_clusters ?? null}
           onSignIn={goSignIn}
           onChangeUser={goSignIn}
         />
-        <StatsBand showcase={showcase} nClusters={metrics?.n_clusters ?? null} />
+        <StatsBand showcase={showcase} />
         <FilmSection result={result} showcase={showcase} onSignIn={goSignIn} />
-        <HowItWorks nClusters={metrics?.n_clusters ?? null} />
+        <TopRatedSection showcase={showcase} />
         <PosterParallax showcase={showcase} onSignIn={goSignIn} />
         <Benefits />
-        {/* Section "Hasil pengujian" (<Evaluation />) disembunyikan dulu dari landing page. */}
         <Faq />
         <Cta onSignIn={goSignIn} signedIn={result !== null} />
       </main>

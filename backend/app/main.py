@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, AsyncIterator
 
-from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
@@ -41,9 +42,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.history = HistoryRepo()
     df = app.state.history.ratings
     app.state.showcase = compute_showcase(df, n=12) if df is not None else None
+    # Isi cache TMDB untuk film landing page di latar, supaya pengunjung pertama tidak menunggu ~2 detik.
+    warm = asyncio.create_task(warm_showcase(app))
     yield
+    warm.cancel()
     await app.state.tmdb.aclose()
     await app.state.history.aclose()
+
+
+async def warm_showcase(app: FastAPI) -> None:
+    sc: Showcase | None = app.state.showcase
+    if sc is None or not app.state.tmdb.configured:
+        return
+    tmdb_map = app.state.model.tmdb_map if app.state.model is not None else {}
+    items = sc.most_watched + sc.top_rated
+    try:
+        await app.state.tmdb.many(
+            [tmdb_map.get(x.item_id) for x in items], [app.state.imdb_map.get(x.item_id) for x in items]
+        )
+        log.info("Cache TMDB landing page siap (%d film)", len(items))
+    except Exception as e:  # pemanasan saja: kegagalan tidak boleh menjatuhkan server
+        log.warning("Pemanasan cache TMDB gagal (%s)", type(e).__name__)
 
 
 def load_imdb_map() -> dict[int, str]:
@@ -87,8 +106,12 @@ async def health(request: Request) -> HealthResponse:
     )
 
 
+STATIC_CACHE = "public, max-age=600"  # isi dataset tidak berubah selama server jalan
+
+
 @app.get("/api/users/meta", response_model=UsersMeta)
-async def users_meta(request: Request) -> UsersMeta:
+async def users_meta(request: Request, response: Response) -> UsersMeta:
+    response.headers["Cache-Control"] = STATIC_CACHE
     model = get_model(request)
     ids = model.user_ids
     return UsersMeta(
@@ -132,8 +155,8 @@ async def recommend(
 
 
 @app.get("/api/movies/showcase", response_model=ShowcaseResponse)
-async def showcase(request: Request) -> ShowcaseResponse:
-    """Film untuk landing page sebelum user memasukkan ID: terbanyak dirating dan paling disukai."""
+async def showcase(request: Request, response: Response) -> ShowcaseResponse:
+    """Film untuk landing page sebelum user memasukkan ID: terbanyak dirating dan rating tertinggi."""
     sc: Showcase | None = request.app.state.showcase
     if sc is None:
         raise HTTPException(status_code=503, detail="Data rating belum tersedia")
@@ -151,6 +174,7 @@ async def showcase(request: Request) -> ShowcaseResponse:
             for x, i in zip(items, info)
         ]
 
+    response.headers["Cache-Control"] = STATIC_CACHE
     return ShowcaseResponse(
         most_watched=await enrich(sc.most_watched),
         top_rated=await enrich(sc.top_rated),

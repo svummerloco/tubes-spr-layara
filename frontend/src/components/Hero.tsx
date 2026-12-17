@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from "react";
+import { memo, useRef, type CSSProperties } from "react";
 import { HERO_FEATURED, HERO_WALL, ROW_PALETTES, WALL_PALETTES } from "../design";
 import { joinMeta, movieTitle, rating, thousands } from "../format";
 import { useParallax, usePointerParallax } from "../hooks";
@@ -8,7 +8,6 @@ import { Button, Eyebrow, Poster } from "./ui";
 interface Props {
   result: RecommendationResponse | null;
   showcase: ShowcaseResponse | null;
-  nClusters: number | null;
   onSignIn: () => void;
   onChangeUser: () => void;
 }
@@ -35,7 +34,7 @@ function headlineSize(title: string): string {
   return "text-[clamp(32px,3.6vw,48px)] leading-[1.1] tracking-[-1px]";
 }
 
-export function Hero({ result, showcase, nClusters, onSignIn, onChangeUser }: Props) {
+export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUser }: Props) {
   const section = useRef<HTMLElement>(null);
   const p1 = useRef<HTMLDivElement>(null);
   const p2 = useRef<HTMLDivElement>(null);
@@ -127,7 +126,7 @@ export function Hero({ result, showcase, nClusters, onSignIn, onChangeUser }: Pr
 
       {/* L1 Dinding poster — speed 0,45×, opacity 28%, blur 3, rotasi 8° */}
       <div ref={l1} aria-hidden="true" className="absolute inset-y-0 w-[1440px] will-change-[translate]" style={STAGE}>
-        <div ref={p1} className="absolute inset-0 transition-transform duration-700 ease-out">
+        <div ref={p1} className="absolute inset-0 transition-transform duration-700 ease-out will-change-transform">
         <div
           key={animKey}
           className="dissolve absolute left-[662px] top-[-133px] flex w-[1104px] origin-top-left rotate-[8deg] flex-wrap gap-x-4 gap-y-2.5 opacity-28 blur-[3px]"
@@ -146,7 +145,7 @@ export function Hero({ result, showcase, nClusters, onSignIn, onChangeUser }: Pr
         className="absolute inset-y-0 hidden w-[1440px] will-change-[translate] lg:block"
         style={STAGE}
       >
-        <div ref={p2} className="absolute inset-0 transition-transform duration-500 ease-out">
+        <div ref={p2} className="absolute inset-0 transition-transform duration-500 ease-out will-change-transform">
           {featured.map((p, i) =>
             p ? (
               <div
@@ -225,7 +224,7 @@ export function Hero({ result, showcase, nClusters, onSignIn, onChangeUser }: Pr
             style={{ "--d": "160ms" } as CSSProperties}
           >
             {top
-              ? joinMeta(top.release_year, `prediksi ★ ${rating(top.predicted_rating)}`, `cluster ${result!.cluster}`)
+              ? joinMeta(top.release_year, `prediksi ★ ${rating(top.predicted_rating)}`)
               : leadPopular
                 ? joinMeta(leadPopular.release_year, `★ ${rating(leadPopular.avg_rating)}`, `${thousands(leadPopular.n_ratings)} rating`)
                 : "2001  ·  Animasi, Fantasi  ·  2 j 5 m  ·  ★ 4,2"}
@@ -262,11 +261,11 @@ export function Hero({ result, showcase, nClusters, onSignIn, onChangeUser }: Pr
             style={{ "--d": "400ms" } as CSSProperties}
           >
             {result
-              ? `Diprediksi ClusterCF (KMeans${nClusters ? `, ${nClusters} cluster` : ""}) dari pengguna berselera serupa.`
+              ? `Disiapkan khusus untuk User ${result.user_id}.`
               : "Gratis dan tanpa daftar: masuk dengan User ID dari dataset."}
           </p>
         </div>
       </div>
     </section>
   );
-}
+});

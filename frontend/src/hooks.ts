@@ -58,21 +58,42 @@ export function useReveal() {
     );
     const scan = () => document.querySelectorAll(sel).forEach((el) => io.observe(el));
     scan();
-    const mo = new MutationObserver(scan);
+    // Scan ulang hanya kalau ada elemen baru, paling banyak sekali per frame (bukan tiap perubahan teks).
+    let frame = 0;
+    const mo = new MutationObserver((records) => {
+      if (frame || !records.some((r) => Array.from(r.addedNodes).some((n) => n.nodeType === 1))) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        scan();
+      });
+    });
     mo.observe(document.body, { childList: true, subtree: true });
     return () => {
       io.disconnect();
       mo.disconnect();
+      cancelAnimationFrame(frame);
     };
   }, []);
 }
 
-/** Angka naik dari 0 ke target saat elemen pertama kali terlihat (ease-out, ~1,4 s). */
-export function useCountUp(target: number | null, ref: RefObject<HTMLElement | null>, duration = 1400) {
-  const [value, setValue] = useState(0);
+/**
+ * Angka naik dari 0 ke target saat elemen pertama kali terlihat (ease-out, ~1,4 s). Teks ditulis langsung
+ * ke elemen tiap frame, jadi React tidak me-render ulang 60× per detik.
+ */
+export function useCountUp(
+  target: number | null,
+  ref: RefObject<HTMLElement | null>,
+  format: (n: number) => string,
+  duration = 1400,
+) {
+  const fmt = useRef(format);
+  fmt.current = format;
   useEffect(() => {
     const el = ref.current;
     if (target === null || !el) return;
+    const setValue = (n: number) => {
+      el.textContent = fmt.current(n);
+    };
     if (reducedMotion() || !("IntersectionObserver" in window)) {
       setValue(target);
       return;
@@ -95,7 +116,6 @@ export function useCountUp(target: number | null, ref: RefObject<HTMLElement | n
       cancelAnimationFrame(frame);
     };
   }, [target, ref, duration]);
-  return value;
 }
 
 /**

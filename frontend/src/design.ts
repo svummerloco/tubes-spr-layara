@@ -88,12 +88,12 @@ export const SIGNIN_FEATURED: readonly DecoPoster[] = [
 
 /**
  * Teks Keunggulan dan FAQ di desain menyebut fitur yang belum ada (daftar akun, pilih genre, ubah/hapus
- * rating). Ditulis ulang agar sesuai aplikasi: masuk dengan User ID dataset, rekomendasi ClusterCF.
+ * rating). Ditulis ulang agar sesuai aplikasi: masuk dengan User ID dataset.
  */
 export const BENEFITS = [
   {
-    title: "Dari penonton yang seleranya mirip",
-    body: "Penonton dikelompokkan berdasarkan pola rating. Prediksimu dihitung dari kelompok yang paling mirip denganmu.",
+    title: "Film terbaik selalu di depan",
+    body: "Film yang paling banyak ditonton dan yang ratingnya tertinggi bisa langsung dijelajahi, bahkan sebelum kamu masuk.",
   },
   {
     title: "Hanya film yang belum kamu tonton",
@@ -112,15 +112,11 @@ export const BENEFITS = [
 export const FAQ = [
   {
     q: "Apa itu Layara?",
-    a: "Layara adalah aplikasi untuk menemukan film yang cocok denganmu. Dari rating yang sudah kamu berikan, Layara menyusun daftar film yang kemungkinan besar kamu sukai.",
+    a: "Layara adalah aplikasi untuk menemukan film yang cocok denganmu. Masuk dengan User ID, lalu lihat daftar film yang disiapkan untukmu.",
   },
   {
     q: "Apakah Layara gratis?",
     a: "Ya. Semua fiturnya bisa dipakai tanpa biaya, dan tidak ada akun berbayar.",
-  },
-  {
-    q: "Bagaimana Layara tahu film yang aku suka?",
-    a: "Dari rating yang kamu berikan. Kami mencari penonton lain dengan selera serupa, lalu menampilkan film yang mereka sukai dan belum kamu tonton.",
   },
   {
     q: "Kenapa masuknya pakai User ID, bukan akun?",
@@ -139,7 +135,7 @@ export const FAQ = [
 export const NAV_LINKS = [
   { label: "Beranda", href: "#beranda" },
   { label: "Film", href: "#film" },
-  { label: "Cara kerja", href: "#cara-kerja" },
+  { label: "Rating tertinggi", href: "#rating-tertinggi" },
   { label: "Keunggulan", href: "#keunggulan" },
   { label: "FAQ", href: "#faq" },
 ] as const;

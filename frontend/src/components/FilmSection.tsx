@@ -1,8 +1,8 @@
-import type { CSSProperties, ReactNode } from "react";
+import { memo, type CSSProperties, type ReactNode } from "react";
 import { RANK_PALETTES, ROW_PALETTES } from "../design";
 import { joinMeta, movieTitle, rating, thousands } from "../format";
 import type { RatedMovie, RecommendationResponse, ShowcaseMovie, ShowcaseResponse } from "../types";
-import { Button, Eyebrow, Poster, Tag } from "./ui";
+import { Button, Eyebrow, Poster, PosterSkeleton, Tag } from "./ui";
 
 interface Props {
   result: RecommendationResponse | null;
@@ -14,7 +14,7 @@ interface Props {
 const stagger = (i: number) => ({ "--d": `${Math.min(i, 8) * 70}ms` }) as CSSProperties;
 
 /** Section "01 Film": label JELAJAHI, heading 48/56, intro di kanan, lalu baris-baris poster. */
-export function FilmSection({ result, showcase, onSignIn }: Props) {
+export const FilmSection = memo(function FilmSection({ result, showcase, onSignIn }: Props) {
   const ranked = result?.items.slice(0, 5) ?? [];
   const rest = result?.items.slice(5) ?? [];
   const [seed, ...history] = result?.history ?? [];
@@ -63,19 +63,6 @@ export function FilmSection({ result, showcase, onSignIn }: Props) {
                   ))}
                 </div>
               </Row>
-              <Row
-                id="paling-disukai"
-                className="mt-[112px]"
-                title="Paling disukai sepanjang masa"
-                tag={<Tag light>FAVORIT</Tag>}
-                subtitle="rata-rata rating tertinggi, ditimbang dengan jumlah penontonnya"
-              >
-                <div className="flex gap-3">
-                  {showcase.top_rated.map((m, i) => (
-                    <ShowcasePoster key={m.item_id} movie={m} index={i} />
-                  ))}
-                </div>
-              </Row>
             </>
           )}
           <EmptyRow onSignIn={onSignIn} posters={showcase?.most_watched.slice(5) ?? []} />
@@ -85,7 +72,7 @@ export function FilmSection({ result, showcase, onSignIn }: Props) {
           <Row
             className="mt-[68px]"
             title="Prediksi tertinggi untukmu"
-            subtitle={`5 film dengan prediksi rating tertinggi dari cluster ${result.cluster}`}
+            subtitle="5 film dengan prediksi rating tertinggi untukmu"
             alignEnd
           >
             <div className="flex items-end gap-5">
@@ -150,26 +137,59 @@ export function FilmSection({ result, showcase, onSignIn }: Props) {
             </Row>
           )}
 
-          {showcase && (
-            <Row
-              id="paling-disukai"
-              className="mt-[72px]"
-              title="Paling disukai penonton lain"
-              tag={<Tag light>FAVORIT</Tag>}
-              subtitle="rata-rata rating tertinggi di seluruh dataset"
-            >
-              <div className="flex gap-3">
-                {showcase.top_rated.map((m, i) => (
-                  <ShowcasePoster key={m.item_id} movie={m} index={i} />
-                ))}
-              </div>
-            </Row>
-          )}
         </div>
       )}
     </section>
   );
-}
+});
+
+/**
+ * "Film dengan rating tertinggi": rata-rata rating tertinggi dari data ratings (film dengan sedikit
+ * penilai ditimbang turun di backend), dengan poster TMDB. Belum bisa diklik: halaman detail film belum ada.
+ */
+export const TopRatedSection = memo(function TopRatedSection({ showcase }: { showcase: ShowcaseResponse | null }) {
+  const movies = showcase?.top_rated ?? [];
+  return (
+    <section
+      id="rating-tertinggi"
+      aria-labelledby="rating-tertinggi-title"
+      className="scroll-mt-24 bg-ink-2 pb-16 pt-24 md:pb-[88px] md:pt-[120px]"
+    >
+      <div className="mx-auto max-w-[1440px] px-5 md:px-20">
+        <div className="grid gap-6 lg:grid-cols-[700px_1fr] lg:gap-[60px]">
+          <div className="reveal">
+            <Eyebrow>Rating tertinggi</Eyebrow>
+            <h2
+              id="rating-tertinggi-title"
+              className="mt-5 max-w-[700px] text-[36px] font-bold leading-[44px] tracking-[-1px] text-cream md:text-[48px] md:leading-[56px]"
+            >
+              Film dengan rating tertinggi
+            </h2>
+          </div>
+          <p className="reveal max-w-[480px] text-[17px] leading-7 text-cream/65 lg:mt-[52px]" style={stagger(2)}>
+            Diurutkan dari rata-rata rating {showcase ? thousands(showcase.n_ratings) : "ribuan"} penilaian penonton.
+            Film yang baru dinilai segelintir orang tidak ikut menyalip.
+          </p>
+        </div>
+      </div>
+      <Row className="mt-12" title="Peringkat teratas" tag={<Tag light>FAVORIT</Tag>} subtitle="rata-rata rating dan jumlah penilainya">
+        <ol className="flex gap-3">
+          {movies.length
+            ? movies.map((m, i) => (
+                <li key={m.item_id}>
+                  <ShowcasePoster movie={m} index={i} rank />
+                </li>
+              ))
+            : Array.from({ length: 7 }, (_, i) => (
+                <li key={i}>
+                  <PosterSkeleton />
+                </li>
+              ))}
+        </ol>
+      </Row>
+    </section>
+  );
+});
 
 function Row({
   id,
@@ -241,12 +261,12 @@ function RankedPoster({
   );
 }
 
-function ShowcasePoster({ movie, index }: { movie: ShowcaseMovie; index: number }) {
+function ShowcasePoster({ movie, index, rank }: { movie: ShowcaseMovie; index: number; rank?: boolean }) {
   return (
     <div className="reveal" style={stagger(index)}>
       <Poster
         title={movieTitle(movie)}
-        meta={joinMeta(movie.release_year, `★ ${rating(movie.avg_rating)}`)}
+        meta={joinMeta(rank ? `#${index + 1}` : null, movie.release_year, `★ ${rating(movie.avg_rating)}`)}
         hint={`${thousands(movie.n_ratings)} rating`}
         palette={ROW_PALETTES[index % ROW_PALETTES.length]}
         imageUrl={movie.poster_url}
