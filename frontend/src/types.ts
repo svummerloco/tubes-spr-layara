@@ -148,6 +148,70 @@ export interface ClusteringReport {
   inertia: number | null;
   silhouette: number | null;
   clusters: ClusterInfo[];
+  walkthrough?: KMeansWalkthrough | null;
   /** [x, y, cluster, user_id] */
   projection: { explained_variance: [number, number]; points: Array<[number, number, number, number]> } | null;
+}
+
+type Cell = number | null;
+
+export interface KMeansIteration {
+  iteration: number;
+  centroids_in: number[][];
+  distances: number[][];
+  assign: number[];
+  /** Jumlah user yang pindah cluster dibanding iterasi sebelumnya (null di iterasi pertama). */
+  changed: number | null;
+  sizes: number[];
+  inertia: number;
+  centroids_out: number[][];
+}
+
+export interface KMeansWalkthrough {
+  sources: {
+    ratings: string;
+    ratings_raw: string;
+    ratings_columns: { user: string; film: string; rating: string };
+    titles: string;
+    code: string;
+    model_code: string;
+  };
+  params: {
+    n_users: number;
+    n_items: number;
+    k: number;
+    shrinkage: number;
+    seed: number;
+    max_iter: number;
+    converged: boolean;
+    n_iterations: number;
+  };
+  films: Array<{ item_id: number; title: string; year: string | null }>;
+  users: number[];
+  ratings: Cell[][];
+  test: Array<{ user_id: number; item_index: number; rating: number }>;
+  user_mean: number[];
+  counts: number[];
+  centered: number[][];
+  norms: number[];
+  normalized: number[][];
+  init_rows: number[];
+  iterations: KMeansIteration[];
+  final_assign: number[];
+  dev_sum: number[][];
+  dev_count: number[][];
+  deviation: number[][];
+  global_mean: number;
+  predictions: Array<{
+    user_id: number;
+    item_index: number;
+    actual: number;
+    user_mean: number;
+    cluster: number;
+    deviation: number;
+    pred_clustercf: number;
+    pred_user_mean: number;
+    pred_global: number;
+  }>;
+  metrics: Record<"ClusterCF" | "User Mean" | "Global Mean", { RMSE: number; MAE: number }>;
 }

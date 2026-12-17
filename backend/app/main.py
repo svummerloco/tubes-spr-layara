@@ -25,6 +25,7 @@ from app.services.activity import ActivityStore
 from app.services.browse import Deps, build_browse, build_detail, review_out, top_items, user_state
 from app.services.catalog import Catalog
 from app.services.clustering_report import build_clustering_report
+from app.services.kmeans_walkthrough import build_walkthrough
 from app.services.history import HistoryRepo
 from app.services.showcase import Showcase, compute_showcase
 from app.services.tmdb import create_tmdb_client
@@ -210,9 +211,15 @@ async def clustering_report(request: Request, response: Response) -> dict[str, A
     s = request.app.state
     if s.clustering_report is None:
         # Silhouette & SVD butuh ~1 detik: dihitung sekali di thread agar event loop tidak terblokir.
-        s.clustering_report = await asyncio.to_thread(
+        report = await asyncio.to_thread(
             build_clustering_report, s.model, s.catalog, s.history.ratings, REPORTS_DIR
         )
+        df = s.history.ratings
+        # Perhitungan langkah demi langkah pada sampel kecil (algoritma yang sama, angka antara ditampilkan).
+        report["walkthrough"] = (
+            await asyncio.to_thread(build_walkthrough, df, s.catalog) if df is not None and len(df) else None
+        )
+        s.clustering_report = report
     response.headers["Cache-Control"] = STATIC_CACHE
     return s.clustering_report
 

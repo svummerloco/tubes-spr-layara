@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { rating, thousands } from "../format";
 import type { ClusterInfo, ClusteringReport, MetricKey, ReportSummaryRow } from "../types";
+import { KMeansSteps } from "./KMeansSteps";
 import { Button, Logo, Spinner } from "./ui";
 
 /**
@@ -101,8 +102,36 @@ function ReportBody({ r }: { r: ClusteringReport }) {
   const userMean = r.summary.find((s) => s.model === "Baseline: User Mean");
   const gain = ours?.RMSE && userMean?.RMSE ? 1 - ours.RMSE.mean / userMean.RMSE.mean : null;
 
+  const toc = [
+    ["ukuran-cluster", "Ukuran cluster"],
+    ["profil-cluster", "Profil cluster"],
+    ["proyeksi", "Sebaran user"],
+    ["evaluasi", "ClusterCF vs baseline"],
+    ["tuning", "Tuning k"],
+    ["per-fold", "Per fold"],
+    ["dataset", "Dataset"],
+    ["perhitungan", "Perhitungan langkah demi langkah"],
+  ];
   return (
     <div className="mt-10 flex flex-col gap-14">
+      <nav aria-label="Isi laporan" className="-mb-6">
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[14px]">
+          {toc.map(([id, label]) => (
+            <li key={id}>
+              <a
+                href={`#${id}-t`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById(`${id}-t`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                className="inline-flex min-h-11 items-center text-cream/70 underline decoration-cream/25 underline-offset-4 transition-colors hover:text-cream hover:decoration-cream/70"
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
       <div className="flex flex-wrap gap-2">
         {[
           "Algoritma: K-Means (scikit-learn)",
@@ -200,6 +229,16 @@ function ReportBody({ r }: { r: ClusteringReport }) {
       {r.dataset && (
         <Panel id="dataset" title="Dataset" desc="MovieLens (ratings_small) setelah pembersihan.">
           <DatasetBlock d={r.dataset} />
+        </Panel>
+      )}
+
+      {r.walkthrough && (
+        <Panel
+          id="perhitungan"
+          title="Perhitungan langkah demi langkah"
+          desc="Cara angka-angka di atas didapat: K-Means dan prediksi ClusterCF dijalankan ulang pada sampel kecil, dengan rumus, arti dan sumber setiap variabel, contoh hitungan, dan tabel hasil setiap langkah."
+        >
+          <KMeansSteps w={r.walkthrough} fullClusters={r.config.n_clusters} />
         </Panel>
       )}
     </div>
