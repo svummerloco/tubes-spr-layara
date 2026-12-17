@@ -220,7 +220,9 @@ async def clustering_report(request: Request, response: Response) -> dict[str, A
             await asyncio.to_thread(build_walkthrough, df, s.catalog) if df is not None and len(df) else None
         )
         s.clustering_report = report
-    response.headers["Cache-Control"] = STATIC_CACHE
+    # Jangan disimpan lama di browser: isi laporan bisa bertambah setelah backend diperbarui, dan respons lama
+    # (tanpa bagian perhitungan) membuat dashboard menampilkan versi usang. Server sudah menyimpannya sendiri.
+    response.headers["Cache-Control"] = "no-cache"
     return s.clustering_report
 
 

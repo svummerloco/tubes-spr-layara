@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api } from "../api";
 import { rating, thousands } from "../format";
 import type { ClusterInfo, ClusteringReport, MetricKey, ReportSummaryRow } from "../types";
@@ -28,6 +28,32 @@ const num = (n: number, d = 4) => rating(n, d);
 const pct = (n: number, d = 1) => `${rating(n * 100, d)}%`;
 
 const WRAP = "mx-auto max-w-[1280px] px-5 md:px-10";
+const REPORT_HASH = "#/laporan";
+
+/** Bagian tujuan dari alamat #/laporan/<bagian>, misalnya "perhitungan". */
+function sectionFromHash(): string | null {
+  const m = window.location.hash.match(/^#\/laporan\/([\w-]+)$/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Gulir ke judul bagian. Langsung (tanpa animasi panjang): halaman ini sangat panjang dan sebagian isinya baru
+ * digambar saat terlihat (content-visibility), jadi scroll halus bisa berhenti di posisi yang meleset.
+ * Diperiksa sekali lagi di frame berikutnya kalau tata letak bergeser. Judul diberi fokus untuk pembaca layar.
+ */
+function scrollToSection(id: string): boolean {
+  const heading = document.getElementById(`${id}-t`);
+  if (!heading) return false;
+  const go = () => {
+    const header = document.querySelector("header")?.getBoundingClientRect().height ?? 64;
+    const top = heading.getBoundingClientRect().top + window.scrollY - header - 16;
+    window.scrollTo({ top: Math.max(0, top), behavior: "instant" as ScrollBehavior });
+  };
+  go();
+  requestAnimationFrame(() => requestAnimationFrame(go));
+  heading.focus({ preventScroll: true });
+  return true;
+}
 
 export function ReportPage({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<ClusteringReport | null>(null);
@@ -102,16 +128,45 @@ function ReportBody({ r }: { r: ClusteringReport }) {
   const userMean = r.summary.find((s) => s.model === "Baseline: User Mean");
   const gain = ours?.RMSE && userMean?.RMSE ? 1 - ours.RMSE.mean / userMean.RMSE.mean : null;
 
-  const toc = [
+  // Daftar isi hanya berisi bagian yang benar-benar dirender, supaya tidak ada link yang tidak ke mana-mana.
+  const toc: Array<[string, string]> = [
     ["ukuran-cluster", "Ukuran cluster"],
-    ["profil-cluster", "Profil cluster"],
-    ["proyeksi", "Sebaran user"],
+    ...(r.clusters.some((c) => c.top_films?.length) ? [["profil-cluster", "Profil cluster"] as [string, string]] : []),
+    ...(r.projection ? [["proyeksi", "Sebaran user"] as [string, string]] : []),
     ["evaluasi", "ClusterCF vs baseline"],
-    ["tuning", "Tuning k"],
-    ["per-fold", "Per fold"],
-    ["dataset", "Dataset"],
+    ...(r.tuning.length ? [["tuning", "Tuning k"] as [string, string]] : []),
+    ...(r.per_fold.length ? [["per-fold", "Per fold"] as [string, string]] : []),
+    ...(r.dataset ? [["dataset", "Dataset"] as [string, string]] : []),
     ["perhitungan", "Perhitungan langkah demi langkah"],
   ];
+
+  // Dibuka lewat alamat #/laporan/<bagian> (tab baru, link dibagikan, tombol Back): gulir setelah isi tampil.
+  useEffect(() => {
+    const target = sectionFromHash();
+    if (!target) return;
+    // Browser memulihkan posisi scroll lama setelah reload dan bisa menimpa scroll kita: matikan selama di
+    // halaman ini, lalu gulir lagi sebentar kemudian kalau judul belum berada di atas.
+    const prev = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    const raf = requestAnimationFrame(() => scrollToSection(target));
+    const retry = window.setTimeout(() => {
+      const top = document.getElementById(`${target}-t`)?.getBoundingClientRect().top ?? 0;
+      if (top > 200 || top < 0) scrollToSection(target);
+    }, 350);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(retry);
+      history.scrollRestoration = prev;
+    };
+  }, []);
+
+  const jump = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // biarkan buka di tab baru
+    e.preventDefault();
+    history.replaceState(null, "", `${REPORT_HASH}/${id}`);
+    scrollToSection(id);
+  };
+
   return (
     <div className="mt-10 flex flex-col gap-14">
       <nav aria-label="Isi laporan" className="-mb-6">
@@ -119,11 +174,8 @@ function ReportBody({ r }: { r: ClusteringReport }) {
           {toc.map(([id, label]) => (
             <li key={id}>
               <a
-                href={`#${id}-t`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  document.getElementById(`${id}-t`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
+                href={`${REPORT_HASH}/${id}`}
+                onClick={(e) => jump(e, id)}
                 className="inline-flex min-h-11 items-center text-cream/70 underline decoration-cream/25 underline-offset-4 transition-colors hover:text-cream hover:decoration-cream/70"
               >
                 {label}
@@ -232,15 +284,21 @@ function ReportBody({ r }: { r: ClusteringReport }) {
         </Panel>
       )}
 
-      {r.walkthrough && (
-        <Panel
-          id="perhitungan"
-          title="Perhitungan langkah demi langkah"
-          desc="Cara angka-angka di atas didapat: K-Means dan prediksi ClusterCF dijalankan ulang pada sampel kecil, dengan rumus, arti dan sumber setiap variabel, contoh hitungan, dan tabel hasil setiap langkah."
-        >
+      <Panel
+        id="perhitungan"
+        title="Perhitungan langkah demi langkah"
+        desc="Cara angka-angka di atas didapat: K-Means dan prediksi ClusterCF dijalankan ulang pada sampel kecil, dengan rumus, arti dan sumber setiap variabel, contoh hitungan, dan tabel hasil setiap langkah."
+      >
+        {r.walkthrough ? (
           <KMeansSteps w={r.walkthrough} fullClusters={r.config.n_clusters} />
-        </Panel>
-      )}
+        ) : (
+          <p role="status" className="max-w-[860px] rounded-[6px] border border-cream/15 bg-ink-2 px-5 py-4 text-[15px] leading-7 text-cream/75">
+            Perhitungan belum tersedia: server tidak mengirim data perhitungan. Biasanya karena backend versi lama masih
+            berjalan atau data rating (<code className="text-cream/90">backend/data/processed/ratings_clean.csv</code>) tidak
+            ada. Jalankan ulang backend, lalu muat ulang halaman ini.
+          </p>
+        )}
+      </Panel>
     </div>
   );
 }
@@ -250,7 +308,7 @@ function ReportBody({ r }: { r: ClusteringReport }) {
 function Panel({ id, title, desc, children }: { id: string; title: string; desc?: string; children: ReactNode }) {
   return (
     <section aria-labelledby={`${id}-t`} className="scroll-mt-20">
-      <h2 id={`${id}-t`} className="text-[22px] font-bold leading-[1.3] text-cream md:text-[26px]">
+      <h2 id={`${id}-t`} tabIndex={-1} className="scroll-mt-24 text-[22px] font-bold leading-[1.3] text-cream outline-none md:text-[26px]">
         {title}
       </h2>
       {desc && <p className="mt-2 max-w-[860px] text-[15px] leading-6 text-cream/60">{desc}</p>}

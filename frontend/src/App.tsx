@@ -21,7 +21,8 @@ type View = "landing" | "signin" | "browse" | "report";
 function currentView(): View {
   const h = window.location.hash;
   if (h === SIGNIN_HASH) return "signin";
-  if (h === REPORT_HASH) return "report";
+  // #/laporan atau #/laporan/<bagian> (link daftar isi, bisa dibuka di tab baru).
+  if (h === REPORT_HASH || h.startsWith(`${REPORT_HASH}/`)) return "report";
   if (h.startsWith(BROWSE_HASH)) return "browse";
   return "landing";
 }
@@ -48,7 +49,8 @@ export default function App() {
       const v = currentView();
       if (v === "report") {
         reportFromApp.current = true;
-        window.scrollTo(0, 0);
+        // Tanpa bagian tujuan: mulai dari atas. Dengan bagian (#/laporan/perhitungan): ReportPage yang menggulir.
+        if (window.location.hash === REPORT_HASH) window.scrollTo(0, 0);
       }
       setView(v);
     };
