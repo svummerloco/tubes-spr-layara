@@ -1,3 +1,40 @@
+# Update 17 Des 2026 (3): server, screenshot ulang, dua temuan, micro detail
+
+## Server
+- Server lama yang tersembunyi (uvicorn dengan Python sistem di port 8000, vite di 5173) sudah tidak berjalan.
+- Backend: tab terminal "backend 8000", `.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000`.
+- Frontend: tab terminal "frontend 5173", `npm install` lalu `npm run dev -- --port 5173 --strictPort` (`npm install` diperlukan untuk `@fontsource/poppins`).
+
+## Dua temuan, keduanya beres
+- **Riwayat rating user 15 kosong.** Penyebabnya server lama yang masih menjalankan kode lama di Python sistem. Saat itu tabel `ratings` belum ada di Supabase (404 PGRST205). `services/history.py` sekarang memakai CSV lokal kalau Supabase gagal atau membalas daftar kosong. Dicek ulang di server baru: `/api/users/15/recommendations` mengembalikan 10 film riwayat (Se7en, The Usual Suspects, Antonia's Line, …) dari Supabase. Catatan: di beranda baru, baris "Riwayat tontonanmu" hanya muncul setelah user menekan **Tonton** di web, jadi user 15 yang belum menonton apa pun di web memang tidak punya baris itu.
+- **"Film #7502".** tmdbId 191903 di `links.csv` salah. Film ini sebenarnya *Band of Brothers* (tt0185906, miniseri 2001). `services/tmdb.py` mencari ulang lewat IMDb id kalau TMDB membalas 404, jadi sekarang billboard menampilkan judul, poster, dan tahun 2001. Di semua halaman tidak ada lagi teks "Film #…".
+
+## Screenshot dan GIF
+Semua file di folder ini diambil ulang dari server baru (1440×900 @2x, mobile 390×844, console browser tanpa error):
+- `01`–`04`, `08`, `09`, `11`, `12a`–`12c`: landing, User ID, mobile, hover.
+- `05` billboard beranda user 15, `06` baris Rekomendasi / Populer / Rating tertinggi, `07` beranda penuh.
+- `10-keunggulan.png` menggantikan `10-cara-kerja.png` (section Cara kerja sudah dihapus).
+- `07b-riwayat-user15.png` dihapus karena baris riwayat tidak ada sebelum user menekan Tonton. Screenshot dibuat tanpa menekan Tonton atau menulis review, supaya Supabase tidak berubah.
+- `animasi-landing.gif` dan `alur-user15.gif` (isi ID 15 → beranda → scroll).
+- `13`–`18` dari update (2) masih sesuai dan tidak diubah.
+
+## Daftar micro detail (gabungan semua laporan, sudah dirapikan)
+Selesai:
+1. Tepi kartu seed/placeholder: garis putus-putus SVG dash 4 / gap 4 cream 30% (`.dash-4`), bukan CSS `dashed`.
+2. Hover state (tidak ada di desain, disusun dari token): menu, tombol, poster, Keunggulan, FAQ, footer (`12a`–`12c`).
+3. Judul TMDB panjang: kotak headline hero tingginya tetap, dengan 4 tingkat ukuran huruf, jadi isi di bawahnya tidak bergeser.
+4. Hero dan billboard melewati film tanpa judul.
+5. Poster sekarang bisa diklik (modal detail film), dan judul dipindah ke bawah poster sehingga tidak dobel dengan judul di gambar poster.
+6. Target sentuh mobile ≥ 44 px, link skip, dan teks yang menyebut fitur belum ada sudah diganti.
+
+Masih terbuka:
+1. Di beranda, saat di-scroll, judul baris di belakang header yang transparan masih tembus samar di dekat logo (`06`).
+2. Chip "#1" di hero landing menutupi sudut poster utama di lebar 1440 px.
+3. Elemen reveal di ujung kanan baris poster landing baru muncul saat baris itu digeser (disengaja, tapi bisa terasa telat di trackpad).
+4. Label Sign in / Sign up di nav masih dari desain, padahal yang ada hanya isian User ID tanpa password.
+
+---
+
 # Update 17 Des 2026 (2): beranda ala Netflix, Tonton, rating & review, Sign in, performa
 
 ## Hasil
@@ -53,7 +90,7 @@ Build produksi lama (commit a47543f) dan baru diukur bergantian di backend yang 
 ## Catatan
 - Login hanya dengan User ID dataset tanpa password (sesuai desain tugas). Artinya siapa pun yang bisa mengakses backend bisa menulis tontonan atau review atas nama user mana pun. Supabase sendiri tetap tertutup dari akses publik.
 - Data uji (user 15) sudah dihapus dari Supabase. Tabel `watch_history` dan `reviews` kosong.
-- `10-cara-kerja.png` dan `05`–`07b` menggambarkan versi lama.
+- Screenshot `05`–`07` sudah diambil ulang di update (3).
 
 ---
 
@@ -91,7 +128,7 @@ Yang dicoba lalu dibatalkan:
 - **`srcset` TMDB (w154/w185/w500).** Jumlah gambar jadi 42, bukan 19, karena poster yang sama tampil di beberapa tempat dengan URL berbeda dan tidak lagi berbagi cache. w342 tetap dipakai: pas untuk poster 168 px di layar 2×.
 - **`fetchpriority="high"` untuk poster hero.** LCP mobile malah memburuk karena poster itu tersembunyi di mobile tapi tetap diunduh.
 
-Screenshot `10-cara-kerja.png` dan bagian laporan lama di bawah menggambarkan versi sebelumnya.
+Bagian laporan lama di bawah menggambarkan versi sebelumnya.
 
 ---
 
@@ -138,10 +175,10 @@ Keunggulan, FAQ, hero, CTA, dan footer tidak lagi menyebut daftar akun, pilih 3 
 | 02-landing-full.png | Landing penuh (@1x) |
 | 03-user-id.png, 04-user-id-error.png | Halaman User ID, error untuk ID 999999 |
 | 05-hasil-user15-hero.png | Hero user 15 (Band of Brothers #1) |
-| 06-hasil-user15-film.png, 07-hasil-user15-full.png, 07b-riwayat-user15.png | Hasil user 15 |
+| 06-hasil-user15-film.png, 07-hasil-user15-full.png | Beranda user 15 |
 | 08-mobile-landing.png | Landing 390×844 |
 | 09-landing-film-terpopuler.png | Baris "Paling banyak ditonton" |
-| 10-cara-kerja.png | Section Cara kerja |
+| 10-keunggulan.png | Section Keunggulan |
 | 11-parallax-poster.png | Dinding poster parallax |
 | 12a-hover-menu.png, 12b-hover-sign-in.png, 12c-hover-poster.png | State hover |
 | animasi-landing.gif | Hero masuk → parallax kursor → hover menu → scroll (reveal, garis Cara kerja, dinding parallax) |
