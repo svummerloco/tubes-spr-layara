@@ -14,7 +14,7 @@ const WRAP = "mx-auto max-w-[1440px] px-5 md:px-20";
 
 export const Benefits = memo(function Benefits() {
   return (
-    <section id="keunggulan" aria-labelledby="keunggulan-title" className="scroll-mt-24 bg-ink-2 py-24 md:py-[120px]">
+    <section id="keunggulan" aria-labelledby="keunggulan-title" className="cv-auto scroll-mt-24 bg-ink-2 py-24 md:py-[120px]">
       <div className={WRAP}>
         <Eyebrow className="reveal">Keunggulan</Eyebrow>
         <h2 id="keunggulan-title" className={`reveal mt-5 max-w-[760px] ${H2}`} style={delay(80)}>
@@ -50,7 +50,7 @@ export const Faq = memo(function Faq() {
   const [open, setOpen] = useState(0);
   const base = useId();
   return (
-    <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24 bg-ink py-24 md:py-[120px]">
+    <section id="faq" aria-labelledby="faq-title" className="cv-auto scroll-mt-24 bg-ink py-24 md:py-[120px]">
       <div className={`${WRAP} grid gap-12 lg:grid-cols-[420px_1fr] lg:gap-[100px]`}>
         <div>
           <Eyebrow className="reveal">FAQ</Eyebrow>
@@ -110,7 +110,7 @@ export const Faq = memo(function Faq() {
 
 /* ---------- 04 CTA ---------- */
 
-export const Cta = memo(function Cta({ onSignIn, signedIn }: { onSignIn: () => void; signedIn: boolean }) {
+export const Cta = memo(function Cta({ onSignIn }: { onSignIn: () => void }) {
   return (
     <section
       aria-labelledby="cta-title"
@@ -128,16 +128,10 @@ export const Cta = memo(function Cta({ onSignIn, signedIn }: { onSignIn: () => v
           Masukkan User ID, dan biarkan berandamu yang menjawab.
         </p>
         <div className="reveal flex flex-wrap justify-center gap-3" style={delay(220)}>
-          {signedIn ? (
-            <Button onClick={onSignIn}>Coba user ID lain</Button>
-          ) : (
-            <>
-              <Button onClick={onSignIn}>Lihat rekomendasiku</Button>
-              <Button look="secondary" onClick={() => document.getElementById("rating-tertinggi")?.scrollIntoView()}>
-                Lihat rating tertinggi
-              </Button>
-            </>
-          )}
+          <Button onClick={onSignIn}>Lihat rekomendasiku</Button>
+          <Button look="secondary" onClick={() => document.getElementById("rating-tertinggi")?.scrollIntoView()}>
+            Lihat rating tertinggi
+          </Button>
         </div>
       </div>
     </section>
@@ -154,7 +148,7 @@ const FOOTER_COLS = [
 
 export const Footer = memo(function Footer() {
   return (
-    <footer className="border-t border-cream/10 bg-ink-3">
+    <footer className="cv-auto border-t border-cream/10 bg-ink-3">
       <div className={`${WRAP} pb-10 pt-[72px]`}>
         <div className="flex flex-col justify-between gap-12 lg:flex-row">
           <div className="flex max-w-[360px] flex-col gap-4">

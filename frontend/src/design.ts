@@ -97,7 +97,7 @@ export const BENEFITS = [
   },
   {
     title: "Hanya film yang belum kamu tonton",
-    body: "Film yang sudah kamu beri rating tidak muncul lagi. Setiap rekomendasi adalah film baru untukmu.",
+    body: "Film yang sudah kamu tonton atau beri rating tidak muncul lagi di rekomendasi, dan berandamu ikut diperbarui.",
   },
   {
     title: "Langsung terisi, tanpa daftar",
@@ -120,11 +120,11 @@ export const FAQ = [
   },
   {
     q: "Kenapa masuknya pakai User ID, bukan akun?",
-    a: "Saat ini Layara memakai data rating dari dataset MovieLens. Masukkan salah satu User ID di dataset untuk melihat rekomendasi penonton tersebut. Pendaftaran akun dan pilihan genre belum tersedia.",
+    a: "Saat ini Layara memakai data rating dari dataset MovieLens. Masukkan salah satu User ID di dataset untuk membuka beranda penonton tersebut. Pendaftaran akun belum tersedia.",
   },
   {
-    q: "Bisakah aku menonton filmnya langsung di sini?",
-    a: "Belum. Layara fokus membantu kamu memilih. Tiap film menampilkan poster, tahun rilis, sinopsis, dan prediksi rating untukmu.",
+    q: "Apa yang terjadi saat aku menekan Tonton?",
+    a: "Film itu dicatat di riwayat tontonanmu (videonya tidak diputar). Riwayat itu ikut menentukan film yang muncul di berandamu. Memberi rating bintang atau review setelahnya boleh, tapi tidak wajib.",
   },
   {
     q: "Dari mana data film dan posternya?",

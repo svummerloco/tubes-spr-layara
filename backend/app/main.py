@@ -10,6 +10,7 @@ from typing import Annotated, Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import RedirectResponse
 
 from app.config import settings
@@ -17,8 +18,12 @@ from app.recommender.model import ClusterCF
 from app.recommender.data import DEFAULT_LINKS
 from app.recommender.report import REPORTS_DIR
 from app.schemas import (
-    HealthResponse, RatedMovie, RecommendationResponse, RecommendedMovie, ShowcaseMovie, ShowcaseResponse, UsersMeta,
+    BrowseResponse, HealthResponse, MovieDetail, RatedMovie, RecommendationResponse, RecommendedMovie, ReviewIn,
+    ReviewSaved, ShowcaseMovie, ShowcaseResponse, UsersMeta, WatchIn, WatchOut,
 )
+from app.services.activity import ActivityStore
+from app.services.browse import Deps, build_browse, build_detail, review_out, top_items, user_state
+from app.services.catalog import Catalog
 from app.services.history import HistoryRepo
 from app.services.showcase import Showcase, compute_showcase
 from app.services.tmdb import create_tmdb_client
@@ -42,12 +47,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.history = HistoryRepo()
     df = app.state.history.ratings
     app.state.showcase = compute_showcase(df, n=12) if df is not None else None
+    app.state.catalog = Catalog.build(df)
+    app.state.activity = ActivityStore(settings.supabase_db_url)
+    await app.state.activity.start()
     # Isi cache TMDB untuk film landing page di latar, supaya pengunjung pertama tidak menunggu ~2 detik.
     warm = asyncio.create_task(warm_showcase(app))
     yield
     warm.cancel()
     await app.state.tmdb.aclose()
     await app.state.history.aclose()
+    app.state.activity.close()
 
 
 async def warm_showcase(app: FastAPI) -> None:
@@ -79,9 +88,11 @@ app = FastAPI(title="Layara API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_origin],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
+# Baris jelajah berisi ratusan film: JSON-nya dikompres (sekitar 5× lebih kecil).
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 def get_model(request: Request) -> ClusterCF:
@@ -103,6 +114,7 @@ async def health(request: Request) -> HealthResponse:
         model_loaded=request.app.state.model is not None,
         tmdb_configured=request.app.state.tmdb.configured,
         supabase_configured=request.app.state.history.source == "supabase",
+        activity_storage=request.app.state.activity.last_storage,
     )
 
 
@@ -130,7 +142,7 @@ async def recommend(
     if not model.has_user(user_id):
         raise HTTPException(status_code=404, detail=f"User ID {user_id} tidak ada di dataset")
 
-    cluster, recs = model.recommend_for_user(user_id, k)
+    recs = top_items(model, user_state(deps(request), user_id).scores, k)
     history = await request.app.state.history.top_rated(user_id, limit=10)
 
     tmdb = request.app.state.tmdb
@@ -140,7 +152,6 @@ async def recommend(
 
     return RecommendationResponse(
         user_id=user_id,
-        cluster=cluster,
         k=k,
         history_source=request.app.state.history.last_source,
         history=[
@@ -189,3 +200,81 @@ async def metrics() -> dict[str, Any]:
     if not path.exists():
         raise HTTPException(status_code=404, detail="Belum ada hasil evaluasi")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------- jelajah, detail film, tonton, review
+
+UserId = Annotated[int, Path(gt=0, le=10_000_000)]
+ItemId = Annotated[int, Path(gt=0, le=10_000_000)]
+NO_STORE = "no-store"  # berisi riwayat tonton/review yang bisa berubah kapan saja
+
+
+def deps(request: Request) -> Deps:
+    s = request.app.state
+    return Deps(model=get_model(request), catalog=s.catalog, tmdb=s.tmdb, activity=s.activity,
+                ratings=s.history.ratings, imdb_map=s.imdb_map)
+
+
+def known_user(request: Request, user_id: int) -> None:
+    if not get_model(request).has_user(user_id):
+        raise HTTPException(status_code=404, detail=f"User ID {user_id} tidak ada di dataset")
+
+
+def known_movie(request: Request, item_id: int) -> None:
+    if item_id not in request.app.state.catalog:
+        raise HTTPException(status_code=404, detail=f"Film {item_id} tidak ditemukan")
+
+
+@app.get("/api/users/{user_id}/browse", response_model=BrowseResponse)
+async def browse(request: Request, response: Response, user_id: UserId) -> BrowseResponse:
+    """Halaman setelah login: film utama + baris rekomendasi, riwayat, populer, rating tertinggi, per genre."""
+    known_user(request, user_id)
+    hero, rows = await build_browse(deps(request), user_id)
+    act: ActivityStore = request.app.state.activity
+    response.headers["Cache-Control"] = NO_STORE
+    return BrowseResponse(user_id=user_id, hero=hero, rows=rows, n_watched=len(act.watched(user_id)),
+                          n_reviews=len(act.user_reviews(user_id)))
+
+
+@app.get("/api/movies/{item_id}", response_model=MovieDetail)
+async def movie_detail(
+    request: Request, response: Response, item_id: ItemId,
+    user_id: Annotated[int | None, Query(gt=0, le=10_000_000)] = None,
+) -> MovieDetail:
+    known_movie(request, item_id)
+    if user_id is not None:
+        known_user(request, user_id)
+    response.headers["Cache-Control"] = NO_STORE
+    return await build_detail(deps(request), item_id, user_id)
+
+
+@app.post("/api/users/{user_id}/watched", response_model=WatchOut, status_code=201)
+async def mark_watched(request: Request, user_id: UserId, body: WatchIn) -> WatchOut:
+    """Tombol Tonton: tandai film sudah ditonton (tidak memutar video). Tidak wajib memberi rating."""
+    known_user(request, user_id)
+    known_movie(request, body.item_id)
+    w, storage = await request.app.state.activity.watch(user_id, body.item_id)
+    return WatchOut(item_id=body.item_id, watch_count=w.watch_count, last_watched_at=w.last_watched_at, storage=storage)
+
+
+@app.put("/api/users/{user_id}/reviews/{item_id}", response_model=ReviewSaved)
+async def save_review(request: Request, user_id: UserId, item_id: ItemId, body: ReviewIn) -> ReviewSaved:
+    """Rating bintang dan/atau review teks, keduanya opsional (minimal salah satu)."""
+    known_user(request, user_id)
+    known_movie(request, item_id)
+    text = (body.review or "").strip() or None
+    rating = body.rating
+    if rating is not None and round(rating * 2) != rating * 2:
+        raise HTTPException(status_code=422, detail="Rating harus kelipatan 0,5 (0,5–5)")
+    if rating is None and text is None:
+        raise HTTPException(status_code=422, detail="Isi rating bintang atau review (salah satu cukup)")
+    r, storage = await request.app.state.activity.save_review(user_id, item_id, rating, text)
+    return ReviewSaved(item_id=item_id, review=review_out(r), storage=storage)
+
+
+@app.delete("/api/users/{user_id}/reviews/{item_id}", response_model=ReviewSaved)
+async def delete_review(request: Request, user_id: UserId, item_id: ItemId) -> ReviewSaved:
+    known_user(request, user_id)
+    known_movie(request, item_id)
+    storage = await request.app.state.activity.delete_review(user_id, item_id)
+    return ReviewSaved(item_id=item_id, review=None, storage=storage)

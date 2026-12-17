@@ -1,3 +1,62 @@
+# Update 17 Des 2026 (2): beranda ala Netflix, Tonton, rating & review, Sign in, performa
+
+## Hasil
+- **Beranda setelah login** (`#/jelajah`): billboard film paling cocok, lalu baris poster yang bisa digeser: Rekomendasi untukmu, "Karena kamu menonton …", Riwayat tontonanmu, Populer di Layara, Rating tertinggi, dan sampai 6 baris genre sesuai seleramu. Setiap poster bisa diklik untuk membuka detail film dalam modal (`#/jelajah/film/ID`, jadi bisa dibagikan dan tombol Back menutup modal). Screenshot: `14-beranda-user15.png`, `15-beranda-baris.png`, `18-mobile-beranda.png`.
+- **Tombol Tonton** (di billboard dan detail film) menandai film sudah ditonton, tanpa memutar video dan tanpa wajib memberi rating. Riwayat tonton ikut dipakai rekomendasi: film yang sudah ditonton tidak direkomendasikan lagi, dan dianggap sinyal suka ringan (rata-rata user + 0,5) saat menyusun skor. Rating dari web menggantikan nilai dari dataset. Screenshot: `16-detail-film.png`.
+- **Rating bintang (kelipatan 0,5) dan/atau review teks** (maksimal 2.000 karakter), keduanya opsional dan bisa dihapus. Review user lain tampil di detail film. Screenshot: `17-rating-review.png`.
+- **Disimpan di Supabase** lewat backend: tabel `watch_history` dan `reviews` (`supabase/002_watch_history_reviews.sql`, diterapkan lewat Supabase MCP). RLS aktif tanpa policy dan hak `anon`/`authenticated` dicabut, jadi anon key tidak bisa membaca maupun menulis (sudah dicek: `has_table_privilege('anon', …)` = false). Kalau Supabase gagal, data tetap tersimpan di `backend/data/activity/activity.json` dan otomatis dikirim ulang begitu Supabase bisa dihubungi. Web memberi tahu kalau data sedang tersimpan lokal.
+- **Poster asli di halaman Sign in** (`13-sign-in-poster.png`). Penyebab kotak kosong: request showcase gagal saat backend masih start dan tidak pernah diulang, ditambah poster dari cache browser yang selesai dimuat sebelum `onLoad` terpasang sehingga tetap transparan. Sekarang request diulang otomatis, dan gambar yang sudah selesai dimuat langsung ditampilkan.
+- **Tidak ada info "cara kerja" model** di halaman mana pun. Field `cluster` juga dihapus dari respons API.
+
+## Performa: sebelum dan sesudah
+Build produksi lama (commit a47543f) dan baru diukur bergantian di backend yang sama. Headless Chrome, CPU diperlambat 4×.
+
+**Scroll seluruh landing page** (1440×900, median 3 run, 2 putaran):
+
+| Ukuran | Sebelum | Sesudah |
+|---|---|---|
+| Waktu recalc style selama scroll | 3,8 s | 2,5 s (−34%) |
+| Waktu layout | 1,2–1,4 s | 1,16 s |
+| Frame p95 | 22 ms | 19 ms |
+| Siap dipakai (load) | 4,4–4,8 s | 4,0 s |
+
+**Halaman setelah login** (dulu halaman hasil, sekarang beranda dengan 200+ poster): siap 11,2 s → 6,8 s, recalc style 4,0 s → 0,9 s, frame jank (>50 ms) 11 → 4, long task 205 → 115 ms.
+
+**Lighthouse 12.8 landing page** (median 3 run bergantian):
+
+| Ukuran | Mobile sebelum | Mobile sesudah | Desktop sebelum | Desktop sesudah |
+|---|---|---|---|---|
+| First Contentful Paint | 2,44 s | 1,57 s (−36%) | 0,74 s | 0,40 s (−46%) |
+| Largest Contentful Paint | 3,53 s | 2,18 s (−38%) | 1,04 s | 0,52 s (−50%) |
+| Kerja main thread | 4,9 s | 4,9 s | 1,46 s | 1,08 s (−26%) |
+| Total Blocking Time | 1.439 ms | 2.220 ms* | 410 ms | 291 ms |
+| Skor | 66 | 69 | 80 | 84 |
+| Total unduhan | 605 kB | 607 kB | 637 kB | 638 kB |
+
+*TBT mobile sangat naik-turun di PC ini (sebelum: 789–1.791 ms, sesudah: 636–2.564 ms), jadi tidak bisa disimpulkan naik atau turun.
+
+**Backend:** `/api/users/15/browse` 6,8 s → 0,24 s pada request pertama, dan respons JSON dikompres gzip (46,6 kB → 9,4 kB).
+
+## Penyebab lag yang ditemukan lewat profiling, dan perbaikannya
+1. **Puluhan animasi kilau tak berujung.** Setiap poster lazy yang belum dimuat (termasuk yang jauh di luar layar) menjalankan animasi skeleton sendiri. Trace scroll mencatat 5.401 recalc style dari `::after` dalam 150 frame. Sekarang placeholder poster statis, dan kilau hanya dipakai untuk skeleton halaman.
+2. **`html:has(.movie-dialog[open])`.** Selector `:has()` di `<html>` membuat browser mengecek ulang dokumen setiap ada node berubah (231× dalam trace scroll). Diganti class `modal-open` yang diset modal.
+3. **Google Fonts render-blocking.** CSS font dari fonts.googleapis.com menahan paint pertama. Poppins sekarang di-host sendiri (`@fontsource/poppins`, hanya subset latin 400/400 italic/700). Ini sumber utama FCP/LCP yang lebih cepat.
+4. **Judul/poster TMDB diambil saat request.** Sekarang cache disk (`backend/data/cache/tmdb.json`, 9.053 film, isi sekali dengan `python -m app.services.tmdb_prefetch`).
+5. **Kerja di luar layar.** Baris poster dan section landing di bawah layar memakai `content-visibility: auto`. Parallax berhenti menulis style setelah melewati hero, dan listener scroll section poster hanya aktif selama section terlihat.
+6. **Ukuran poster.** Dinding poster sempat diganti ke w185/w154, tapi poster yang sama dipakai di w342 di section lain sehingga cache tidak terbagi dan unduhan naik 110 kB. Landing dikembalikan ke w342. w154 hanya dipakai di halaman Sign in.
+7. **Halaman dipecah.** Sign in dan beranda dimuat terpisah (`React.lazy`): BrowsePage 7,1 kB gzip, SignInPage 2,4 kB.
+
+## Library baru
+- `@fontsource/poppins` (frontend): font self-hosted, pengganti Google Fonts.
+- Lighthouse 12.8 dan puppeteer-core hanya dipakai sebagai alat ukur di folder sementara, tidak masuk proyek.
+
+## Catatan
+- Login hanya dengan User ID dataset tanpa password (sesuai desain tugas). Artinya siapa pun yang bisa mengakses backend bisa menulis tontonan atau review atas nama user mana pun. Supabase sendiri tetap tertutup dari akses publik.
+- Data uji (user 15) sudah dihapus dari Supabase. Tabel `watch_history` dan `reviews` kosong.
+- `10-cara-kerja.png` dan `05`–`07b` menggambarkan versi lama.
+
+---
+
 # Update 17 Des 2026: Supabase, tanpa "cara kerja", performa
 
 ## Hasil

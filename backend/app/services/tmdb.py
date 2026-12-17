@@ -3,22 +3,32 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
+import threading
+from pathlib import Path
 
 import httpx
 
-from app.config import settings
+from app.config import BASE_DIR, settings
 
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.themoviedb.org/3"
 IMAGE_BASE = "https://image.tmdb.org/t/p/w342"
+BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
+# Hasil TMDB disimpan di disk supaya restart server tidak mengulang ratusan request (tidak di-commit).
+CACHE_FILE = BASE_DIR / "data" / "cache" / "tmdb.json"
 
 
 class TmdbClient:
-    def __init__(self, api_key: str | None) -> None:
+    def __init__(self, api_key: str | None, cache_file: Path | None = CACHE_FILE) -> None:
         self._key = api_key
-        self._cache: dict[int, dict[str, str | None]] = {}
+        self._cache_file = cache_file
+        self._cache: dict[int, dict[str, str | None]] = self._load_cache()
+        self._dirty = False
+        self._save_lock = threading.Lock()
         self._sem = asyncio.Semaphore(8)
         headers, params = {"accept": "application/json"}, {}
         if api_key and api_key.startswith("eyJ"):
@@ -50,16 +60,37 @@ class TmdbClient:
                 # Jangan log URL lengkap: bisa berisi api_key
                 log.warning("TMDB gagal untuk tmdb_id=%s: %s", tmdb_id, type(e).__name__)
                 return {}
-        if not d:
-            return {}
-        info = {
-            "title": d.get("title") or d.get("name"),
-            "poster_url": f"{IMAGE_BASE}{d['poster_path']}" if d.get("poster_path") else None,
-            "release_year": (d.get("release_date") or d.get("first_air_date") or "")[:4] or None,
-            "overview": d.get("overview"),
-        }
+        info = to_info(d) if d else {}  # {} = memang tidak ada di TMDB; disimpan supaya tidak dicari ulang
         self._cache[tmdb_id] = info
+        self._dirty = True
         return info
+
+    def cached(self, tmdb_id: int | None) -> dict[str, str | None] | None:
+        return self._cache.get(tmdb_id) if tmdb_id else None
+
+    def _load_cache(self) -> dict[int, dict[str, str | None]]:
+        if not self._cache_file or not self._cache_file.exists():
+            return {}
+        try:
+            raw = json.loads(self._cache_file.read_text(encoding="utf-8"))
+            return {int(k): v for k, v in raw.items()}
+        except (ValueError, OSError) as e:
+            log.warning("Cache TMDB tidak bisa dibaca (%s), mulai kosong", type(e).__name__)
+            return {}
+
+    def save_cache(self) -> None:
+        """Tulis cache ke disk kalau ada entri baru (atomik: tulis file sementara lalu ganti)."""
+        if not self._cache_file:
+            return
+        with self._save_lock:
+            if not self._dirty:
+                return
+            self._dirty = False
+            data = json.dumps({str(k): v for k, v in list(self._cache.items())}, ensure_ascii=False)
+            self._cache_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._cache_file.with_suffix(".tmp")
+            tmp.write_text(data, encoding="utf-8")
+            os.replace(tmp, self._cache_file)
 
     async def _find_by_imdb(self, imdb_id: str) -> dict | None:
         r = await self._client.get(f"/find/{imdb_id}", params={"external_source": "imdb_id", "language": "en-US"})
@@ -75,10 +106,24 @@ class TmdbClient:
 
         async def one(t: int | None, imdb: str | None) -> dict[str, str | None]:
             return await self.movie(t, imdb) if t else {}
-        return list(await asyncio.gather(*(one(t, i) for t, i in zip(tmdb_ids, imdb_ids))))
+        out = list(await asyncio.gather(*(one(t, i) for t, i in zip(tmdb_ids, imdb_ids))))
+        if self._dirty:
+            await asyncio.to_thread(self.save_cache)
+        return out
 
     async def aclose(self) -> None:
+        self.save_cache()
         await self._client.aclose()
+
+
+def to_info(d: dict) -> dict[str, str | None]:
+    return {
+        "title": d.get("title") or d.get("name"),
+        "poster_url": f"{IMAGE_BASE}{d['poster_path']}" if d.get("poster_path") else None,
+        "backdrop_url": f"{BACKDROP_BASE}{d['backdrop_path']}" if d.get("backdrop_path") else None,
+        "release_year": (d.get("release_date") or d.get("first_air_date") or "")[:4] or None,
+        "overview": d.get("overview"),
+    }
 
 
 def create_tmdb_client() -> TmdbClient:

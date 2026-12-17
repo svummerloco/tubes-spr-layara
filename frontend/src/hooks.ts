@@ -12,9 +12,13 @@ export function useParallax(layers: Array<[RefObject<HTMLElement | null>, number
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let frame = 0;
+    let lastY = -1;
     const update = () => {
       frame = 0;
       const y = Math.min(Math.max(window.scrollY, 0), limit);
+      // Setelah melewati hero nilainya tetap: jangan tulis style (dan picu recalc) di setiap frame scroll.
+      if (y === lastY) return;
+      lastY = y;
       for (const [ref, speed] of layersRef.current) {
         const el = ref.current;
         if (el) el.style.translate = `0 ${((1 - speed) * y).toFixed(1)}px`;
@@ -186,12 +190,25 @@ export function useScrollProgress(ref: RefObject<HTMLElement | null>, onProgress
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    // Listener scroll hanya terpasang selama section terlihat: di luar layar tidak ada kerja per frame
+    // (dulu getBoundingClientRect + tulis style tetap jalan di setiap scroll di seluruh halaman).
+    let listening = false;
+    const listen = (on: boolean) => {
+      if (on === listening) return;
+      listening = on;
+      const fn = on ? window.addEventListener : window.removeEventListener;
+      fn("scroll", onScroll, { passive: true } as AddEventListenerOptions);
+      fn("resize", onScroll);
+    };
+    const io = new IntersectionObserver(([e]) => {
+      listen(e.isIntersecting);
+      if (e.isIntersecting) onScroll();
+    });
+    io.observe(el);
     update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      io.disconnect();
+      listen(false);
       cancelAnimationFrame(frame);
     };
   }, [ref]);

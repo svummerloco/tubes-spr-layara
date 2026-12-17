@@ -2,14 +2,12 @@ import { memo, useRef, type CSSProperties } from "react";
 import { HERO_FEATURED, HERO_WALL, ROW_PALETTES, WALL_PALETTES } from "../design";
 import { joinMeta, movieTitle, rating, thousands } from "../format";
 import { useParallax, usePointerParallax } from "../hooks";
-import type { Movie, RecommendationResponse, ShowcaseResponse } from "../types";
+import type { Movie, ShowcaseResponse } from "../types";
 import { Button, Eyebrow, Poster } from "./ui";
 
 interface Props {
-  result: RecommendationResponse | null;
   showcase: ShowcaseResponse | null;
   onSignIn: () => void;
-  onChangeUser: () => void;
 }
 
 /** Posisi poster utama (L2) di frame 1440×880 desain: [left, top, rotasi]. */
@@ -34,7 +32,7 @@ function headlineSize(title: string): string {
   return "text-[clamp(32px,3.6vw,48px)] leading-[1.1] tracking-[-1px]";
 }
 
-export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUser }: Props) {
+export const Hero = memo(function Hero({ showcase, onSignIn }: Props) {
   const section = useRef<HTMLElement>(null);
   const p1 = useRef<HTMLDivElement>(null);
   const p2 = useRef<HTMLDivElement>(null);
@@ -56,28 +54,21 @@ export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUse
     880,
   );
 
-  // Sesudah login: rekomendasi teratas yang judulnya tersedia ("Film #id" tidak layak jadi headline).
-  // Sebelum login: film yang paling banyak dirating di dataset, dengan poster TMDB asli.
+  // Film yang paling banyak dirating di dataset, dengan poster TMDB asli. (Setelah login: halaman jelajah.)
   const popular = showcase?.most_watched.filter((m) => m.title?.trim()) ?? [];
-  const top = result ? (result.items.find((m) => m.title?.trim()) ?? result.items[0] ?? null) : null;
-  const lead = top ?? popular[0] ?? null;
+  const lead = popular[0] ?? null;
 
-  const featuredSource: Array<(Movie & { meta: string }) | undefined> = result
-    ? [result.items[1], result.items[2], result.items[0]].map(
-        (m) => m && { ...m, meta: joinMeta(m.release_year, `prediksi ★ ${rating(m.predicted_rating)}`) },
-      )
-    : [popular[1], popular[2], popular[0]].map(
-        (m) => m && { ...m, meta: joinMeta(m.release_year, `★ ${rating(m.avg_rating)}`) },
-      );
+  const featuredSource: Array<(Movie & { meta: string }) | undefined> = [popular[1], popular[2], popular[0]].map(
+    (m) => m && { ...m, meta: joinMeta(m.release_year, `★ ${rating(m.avg_rating)}`) },
+  );
   const featured = featuredSource.some(Boolean)
     ? featuredSource.map((m, i) =>
         m ? { title: movieTitle(m), meta: m.meta, palette: HERO_FEATURED[i].palette, imageUrl: m.poster_url } : null,
       )
     : HERO_FEATURED.map((p) => ({ ...p, imageUrl: null }));
 
-  const wallSource: Movie[] = result
-    ? [...result.items, ...result.history]
-    : [...(showcase?.most_watched.slice(3) ?? []), ...(showcase?.top_rated ?? [])];
+  const wallSource: Movie[] = [...(showcase?.most_watched.slice(3) ?? []), ...(showcase?.top_rated ?? [])];
+  // Dinding diburamkan (blur + opacity 28%): poster w185 sudah cukup, unduhan & decode jauh lebih ringan.
   const wall = HERO_WALL.map((p, i) => {
     const m = wallSource.length ? wallSource[i % wallSource.length] : null;
     return m
@@ -87,8 +78,8 @@ export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUse
 
   const title = lead ? movieTitle(lead) : "Spirited Away";
   const bigYear = lead ? lead.release_year : "2001";
-  const leadPopular = !top && popular[0] ? popular[0] : null;
-  const animKey = result ? `u${result.user_id}` : leadPopular ? "pop" : "demo";
+  const leadPopular = lead;
+  const animKey = leadPopular ? "pop" : "demo";
 
   return (
     <section
@@ -170,7 +161,7 @@ export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUse
             <div className="flex origin-top-left -rotate-3 items-center gap-2.5 rounded-[4px] bg-cream px-3.5 py-2.5 shadow-[0_12px_28px_rgba(0,0,0,0.6)]">
               <span className="text-[26px] font-bold leading-[1.5] text-brand">#1</span>
               <span className="whitespace-pre-line text-[12px] font-bold leading-4 text-chip-ink">
-                {result ? "prediksi tertinggi\nuntukmu" : "paling banyak\ndirating penonton"}
+                {"paling banyak\ndirating penonton"}
               </span>
             </div>
           </div>
@@ -209,7 +200,7 @@ export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUse
       <div className="pointer-events-none relative mx-auto h-full max-w-[1440px] px-5 md:px-20">
         <div key={animKey} className="pointer-events-auto flex max-w-[640px] flex-col gap-7 pt-[150px] md:pt-[250px]">
           <Eyebrow className="rise">
-            {result ? "Rekomendasi teratas untukmu" : leadPopular ? "Paling banyak ditonton di Layara" : "Film unggulan minggu ini"}
+            {leadPopular ? "Paling banyak ditonton di Layara" : "Film unggulan minggu ini"}
           </Eyebrow>
           {/* Tinggi kotak headline tetap (≈ 2 baris ukuran desain) agar judul pendek/panjang tidak menggeser isi di bawahnya. */}
           <h1
@@ -223,9 +214,7 @@ export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUse
             className="rise text-[15px] font-bold leading-[1.5] tracking-[0.3px] text-cream/85 [word-spacing:2px]"
             style={{ "--d": "160ms" } as CSSProperties}
           >
-            {top
-              ? joinMeta(top.release_year, `prediksi ★ ${rating(top.predicted_rating)}`)
-              : leadPopular
+            {leadPopular
                 ? joinMeta(leadPopular.release_year, `★ ${rating(leadPopular.avg_rating)}`, `${thousands(leadPopular.n_ratings)} rating`)
                 : "2001  ·  Animasi, Fantasi  ·  2 j 5 m  ·  ★ 4,2"}
           </p>
@@ -238,31 +227,16 @@ export const Hero = memo(function Hero({ result, showcase, onSignIn, onChangeUse
               : "Chihiro, sepuluh tahun, tersesat di dunia roh dan harus bekerja di pemandian milik seorang penyihir demi menyelamatkan orang tuanya."}
           </p>
           <div className="rise flex flex-wrap gap-3 pt-2" style={{ "--d": "320ms" } as CSSProperties}>
-            {result ? (
-              <>
-                <Button onClick={() => document.getElementById("film")?.scrollIntoView()}>
-                  Lihat semua rekomendasi
-                </Button>
-                <Button look="secondary" onClick={onChangeUser}>
-                  Ganti user ID
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button onClick={onSignIn}>Lihat rekomendasiku</Button>
-                <Button look="secondary" onClick={() => document.getElementById("film")?.scrollIntoView()}>
-                  Jelajahi film
-                </Button>
-              </>
-            )}
+            <Button onClick={onSignIn}>Lihat rekomendasiku</Button>
+            <Button look="secondary" onClick={() => document.getElementById("film")?.scrollIntoView()}>
+              Jelajahi film
+            </Button>
           </div>
           <p
             className="rise text-[13px] leading-[1.5] tracking-[0.3px] text-cream/45"
             style={{ "--d": "400ms" } as CSSProperties}
           >
-            {result
-              ? `Disiapkan khusus untuk User ${result.user_id}.`
-              : "Gratis dan tanpa daftar: masuk dengan User ID dari dataset."}
+            Gratis dan tanpa daftar: masuk dengan User ID dari dataset.
           </p>
         </div>
       </div>

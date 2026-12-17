@@ -188,6 +188,10 @@ export const Poster = memo(function Poster({
             alt=""
             loading="lazy"
             decoding="async"
+            // Gambar dari cache browser bisa selesai sebelum onLoad terpasang: cek juga saat elemen dibuat.
+            ref={(img) => {
+              if (img?.complete && img.naturalWidth) setLoaded(true);
+            }}
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
             className={`absolute inset-0 size-full object-cover transition-[opacity,scale] duration-500 ease-out ${loaded ? "opacity-100" : "opacity-0"} ${
@@ -196,7 +200,7 @@ export const Poster = memo(function Poster({
           />
           {/* Tidak ada di desain (poster desain tanpa gambar): gradasi bawah agar judul tetap terbaca di atas poster TMDB. */}
           <div className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-ink/95 via-ink/60 to-transparent" />
-          {!loaded && <div className="skeleton absolute inset-0" />}
+          {!loaded && <div className="skeleton-static absolute inset-0" />}
         </>
       )}
       {!bare && (

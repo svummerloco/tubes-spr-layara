@@ -1,28 +1,35 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { parseUserId } from "../api";
 import { SIGNIN_FEATURED, SIGNIN_WALL } from "../design";
-import type { UsersMeta } from "../types";
-import { Button, Chip, Logo, Poster } from "./ui";
+import { joinMeta, movieTitle, rating, tmdbSize } from "../format";
+import type { ShowcaseMovie, ShowcaseResponse, UsersMeta } from "../types";
+import { Button, Logo, Poster } from "./ui";
 
 interface Props {
   meta: UsersMeta | null;
+  showcase: ShowcaseResponse | null;
   loading: boolean;
   serverError: string | null;
-  initialK: number;
-  onSubmit: (userId: number, k: number) => void;
+  onSubmit: (userId: number) => void;
   onBack: () => void;
 }
 
-const K_OPTIONS = [5, 10, 20];
+/** Film unik dari showcase (terpopuler lalu rating tertinggi) untuk panel poster. */
+function posterPool(showcase: ShowcaseResponse | null): ShowcaseMovie[] {
+  if (!showcase) return [];
+  const seen = new Set<number>();
+  return [...showcase.top_rated, ...showcase.most_watched].filter(
+    (m) => m.poster_url && !seen.has(m.item_id) && seen.add(m.item_id),
+  );
+}
 
 /**
  * Halaman "Sign in" dari desain (1440×900: panel art 760 px di kiri, form 400 px di x=900).
  * Backend tidak punya akun/email/kata sandi, jadi isian Email + Kata sandi diganti satu isian
- * User ID dari dataset, dan pilihan genre (komponen Chip) dipakai untuk jumlah rekomendasi.
+ * User ID dari dataset. Panel kiri memakai poster TMDB asli dari /api/movies/showcase.
  */
-export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onBack }: Props) {
+export function SignInPage({ meta, showcase, loading, serverError, onSubmit, onBack }: Props) {
   const [raw, setRaw] = useState("");
-  const [k, setK] = useState(initialK);
   const [localError, setLocalError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -47,13 +54,21 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
       return;
     }
     setLocalError(null);
-    onSubmit(id, k);
+    onSubmit(id);
   }
 
   const sample = meta?.sample_user_ids ?? [];
+  const pool = posterPool(showcase);
+  // Dua poster utama: film rating tertinggi dan terpopuler. Sebelum data datang: gradien dari desain.
+  const featured = SIGNIN_FEATURED.map((p, i) => {
+    const m = i === 0 ? pool[0] : showcase?.most_watched.find((x) => x.poster_url && x.item_id !== pool[0]?.item_id);
+    return m
+      ? { title: movieTitle(m), meta: joinMeta(m.release_year, `★ ${rating(m.avg_rating)}`), palette: p.palette, imageUrl: m.poster_url }
+      : { ...p, imageUrl: null };
+  });
 
   return (
-    <main className="dissolve grid min-h-screen bg-ink lg:grid-cols-[760px_1fr]">
+    <main className="dissolve grid min-h-screen bg-ink lg:grid-cols-[minmax(0,760px)_minmax(440px,1fr)]">
       {/* Art (parallax) — panel kiri */}
       <div
         aria-hidden="true"
@@ -61,15 +76,16 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
         style={{ background: "radial-gradient(ellipse 90% 95% at 60% 35%, #5C1D1B 0%, #0E0C0B 100%)" }}
       >
         <div className="absolute left-[-39px] top-[-144px] flex w-[1000px] origin-top-left rotate-[8deg] flex-wrap gap-x-4 gap-y-2.5 opacity-22 blur-[3px]">
+          {/* Diburamkan (blur + opacity 22%): poster w154 cukup, ringan diunduh dan di-decode. */}
           {SIGNIN_WALL.map((p, i) => (
-            <Poster key={i} title="" palette={p} bare />
+            <Poster key={i} title="" palette={p} imageUrl={tmdbSize(pool[(i + 2) % (pool.length || 1)]?.poster_url, "w154")} bare />
           ))}
         </div>
         <div className="absolute left-[285px] top-[211px] origin-top-left -rotate-5">
-          <Poster {...SIGNIN_FEATURED[0]} size="mid" decorative />
+          <Poster {...featured[0]} size="mid" decorative />
         </div>
         <div className="absolute left-[482px] top-[282px] origin-top-left rotate-4">
-          <Poster {...SIGNIN_FEATURED[1]} size="mid" decorative />
+          <Poster {...featured[1]} size="mid" decorative />
         </div>
         <div
           className="absolute inset-0"
@@ -84,7 +100,7 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
       </div>
 
       {/* Form */}
-      <div className="relative px-5 pb-16 pt-14 sm:px-10 lg:pl-[140px] lg:pr-10">
+      <div className="relative px-5 pb-16 pt-14 sm:px-10 lg:pl-12 lg:pr-10 xl:pl-[140px]">
         <div className="flex items-center justify-between lg:block">
           <span className="lg:hidden">
             <Logo variant="plain" />
@@ -113,7 +129,7 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
           <div className="flex flex-col gap-2.5 pb-2.5">
             <h1 className="text-[44px] font-bold leading-[1.5] tracking-[-1px] text-cream md:text-[52px]">Sign in</h1>
             <p className="text-[16px] leading-6 text-cream/65">
-              Masuk dengan User ID dari dataset untuk melihat barisan rekomendasi personalmu.
+              Masuk dengan User ID dari dataset untuk membuka berandamu: rekomendasi, riwayat tonton, dan rating.
             </p>
           </div>
 
@@ -150,20 +166,6 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
             </p>
           </div>
 
-          <fieldset className="flex flex-col gap-2.5">
-            <div className="flex justify-between">
-              <legend className="text-[13px] font-bold leading-[1.5] text-cream/75">Jumlah rekomendasi</legend>
-              <span className="text-[13px] font-bold leading-[1.5] text-accent">Top-{k} dipilih</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {K_OPTIONS.map((opt) => (
-                <Chip key={opt} selected={k === opt} onClick={() => setK(opt)}>
-                  Top-{opt}
-                </Chip>
-              ))}
-            </div>
-          </fieldset>
-
           {sample.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px] leading-5 text-cream/45">
               <span className="mr-1">Contoh ID:</span>
@@ -194,7 +196,7 @@ export function SignInPage({ meta, loading, serverError, initialK, onSubmit, onB
             {sample[0] !== undefined && (
               <button
                 type="button"
-                onClick={() => onSubmit(sample[0], k)}
+                onClick={() => onSubmit(sample[0])}
                 disabled={loading}
                 className="inline-flex min-h-11 items-center font-bold text-cream underline-offset-4 decoration-cream/40 transition-[text-decoration-color] duration-200 hover:underline hover:decoration-cream disabled:opacity-60"
               >

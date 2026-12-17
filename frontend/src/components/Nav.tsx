@@ -4,9 +4,7 @@ import { useActiveSection } from "../hooks";
 import { Button, Logo } from "./ui";
 
 interface Props {
-  userId: number | null;
   onSignIn: () => void;
-  onChangeUser: () => void;
 }
 
 /**
@@ -15,7 +13,7 @@ interface Props {
  */
 const SECTION_IDS = NAV_LINKS.map((l) => l.href.slice(1));
 
-export const Nav = memo(function Nav({ userId, onSignIn, onChangeUser }: Props) {
+export const Nav = memo(function Nav({ onSignIn }: Props) {
   const [stuck, setStuck] = useState(false);
   const active = useActiveSection(SECTION_IDS);
 
@@ -58,23 +56,14 @@ export const Nav = memo(function Nav({ userId, onSignIn, onChangeUser }: Props) 
             </li>
           ))}
         </ul>
-        {userId === null ? (
-          <div className="flex items-center gap-3">
-            <Button look="secondary" size="sm" onClick={onSignIn} className="hidden sm:inline-flex">
-              Sign in
-            </Button>
-            <Button look="primary" size="sm" onClick={onSignIn}>
-              Sign up
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3">
-            <span className="hidden text-[13px] font-bold leading-[1.4] text-cream sm:block">User {userId}</span>
-            <Button look="secondary" size="sm" onClick={onChangeUser}>
-              Ganti user
-            </Button>
-          </div>
-        )}
+        <div className="flex items-center gap-3">
+          <Button look="secondary" size="sm" onClick={onSignIn} className="hidden sm:inline-flex">
+            Sign in
+          </Button>
+          <Button look="primary" size="sm" onClick={onSignIn}>
+            Sign up
+          </Button>
+        </div>
       </nav>
     </header>
   );

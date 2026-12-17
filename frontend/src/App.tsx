@@ -5,26 +5,37 @@ import { Hero } from "./components/Hero";
 import { Nav } from "./components/Nav";
 import { Benefits, Cta, Faq, Footer, PosterParallax, StatsBand } from "./components/Sections";
 import { useReveal } from "./hooks";
-import type { RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
+import type { BrowseResponse, ShowcaseResponse, UsersMeta } from "./types";
 
-// Halaman Sign in dimuat terpisah (code splitting): landing page tidak ikut mengunduhnya.
+// Halaman Sign in dan halaman jelajah dimuat terpisah (code splitting): landing tidak ikut mengunduhnya.
 const SignInPage = lazy(() => import("./components/SignInPage").then((m) => ({ default: m.SignInPage })));
+const BrowsePage = lazy(() => import("./components/BrowsePage").then((m) => ({ default: m.BrowsePage })));
 
 const SIGNIN_HASH = "#/masuk";
-type View = "landing" | "signin";
+const BROWSE_HASH = "#/jelajah";
+const USER_KEY = "layara.userId";
+type View = "landing" | "signin" | "browse";
 
 function currentView(): View {
-  return window.location.hash === SIGNIN_HASH ? "signin" : "landing";
+  const h = window.location.hash;
+  if (h === SIGNIN_HASH) return "signin";
+  if (h.startsWith(BROWSE_HASH)) return "browse";
+  return "landing";
+}
+
+function storedUser(): number | null {
+  const n = Number(localStorage.getItem(USER_KEY));
+  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 export default function App() {
   const [view, setView] = useState<View>(currentView);
+  const [userId, setUserId] = useState<number | null>(storedUser);
   const [meta, setMeta] = useState<UsersMeta | null>(null);
   const [showcase, setShowcase] = useState<ShowcaseResponse | null>(null);
-  const [result, setResult] = useState<RecommendationResponse | null>(null);
+  const [browse, setBrowse] = useState<BrowseResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [k, setK] = useState(10);
   const inflight = useRef<AbortController | null>(null);
 
   // Tombol back/forward browser ikut berpindah halaman. Link #film, #faq dst. tetap di landing.
@@ -34,29 +45,34 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  // Sudah pernah masuk: langsung ke beranda. Belum masuk tapi membuka #/jelajah: ke Sign in.
+  useEffect(() => {
+    if (view === "landing" && userId !== null && !window.location.hash) {
+      history.replaceState(null, "", BROWSE_HASH);
+      setView("browse");
+    } else if (view === "browse" && userId === null) {
+      history.replaceState(null, "", SIGNIN_HASH);
+      setView("signin");
+    }
+  }, [view, userId]);
+
   useEffect(() => {
     const ctrl = new AbortController();
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const load = (attempt: number) => {
-      api
-        .usersMeta(ctrl.signal)
-        .then(setMeta)
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
+    // Backend mungkin masih start (memuat model & data) saat halaman dibuka: coba lagi sampai ~20 detik.
+    // Tanpa ini poster landing & Sign in tetap gradien kosong kalau request pertama gagal.
+    const load = <T,>(get: (s: AbortSignal) => Promise<T>, set: (v: T) => void, attempt = 0) => {
+      get(ctrl.signal)
+        .then(set)
         .catch(() => {
-          if (ctrl.signal.aborted) return;
-          // Backend mungkin masih memuat model saat halaman dibuka: coba lagi sebentar.
-          if (attempt < 5) retry = setTimeout(() => load(attempt + 1), 1500);
+          if (!ctrl.signal.aborted && attempt < 12) timers.push(setTimeout(() => load(get, set, attempt + 1), 1500));
         });
-      // Terpisah: kalau TMDB lambat, landing tetap tampil dengan poster dekoratif dulu.
-      if (attempt === 0)
-        api
-          .showcase(ctrl.signal)
-          .then(setShowcase)
-          .catch(() => undefined);
     };
-    load(0);
+    load(api.usersMeta, setMeta);
+    load(api.showcase, setShowcase);
     return () => {
       ctrl.abort();
-      clearTimeout(retry);
+      timers.forEach(clearTimeout);
     };
   }, []);
 
@@ -76,45 +92,60 @@ export default function App() {
     window.scrollTo(0, 0);
   }, []);
 
-  const handleSubmit = useCallback(
-    async (userId: number, topK: number) => {
-      inflight.current?.abort();
-      const ctrl = new AbortController();
-      inflight.current = ctrl;
-      setK(topK);
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await api.recommendations(userId, topK, ctrl.signal);
-        setResult(res);
-        goLanding();
-      } catch (e) {
-        if (ctrl.signal.aborted) return;
-        setError(
-          e instanceof ApiError
-            ? e.status === 404
-              ? `${e.message}. Coba ID lain.`
-              : e.message
-            : "Tidak bisa menghubungi server. Pastikan backend berjalan di localhost:8000.",
-        );
-      } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
-      }
-    },
-    [goLanding],
-  );
+  const logout = useCallback(() => {
+    localStorage.removeItem(USER_KEY);
+    setUserId(null);
+    setBrowse(null);
+    goLanding();
+  }, [goLanding]);
+
+  const handleSubmit = useCallback(async (id: number) => {
+    inflight.current?.abort();
+    const ctrl = new AbortController();
+    inflight.current = ctrl;
+    setLoading(true);
+    setError(null);
+    try {
+      // Beranda langsung dimuat di sini: ID yang tidak ada di dataset ditolak sebelum pindah halaman.
+      const res = await api.browse(id, ctrl.signal);
+      localStorage.setItem(USER_KEY, String(id));
+      setBrowse(res);
+      setUserId(id);
+      window.location.hash = BROWSE_HASH;
+      window.scrollTo(0, 0);
+    } catch (e) {
+      if (ctrl.signal.aborted) return;
+      setError(
+        e instanceof ApiError
+          ? e.status === 404
+            ? `${e.message}. Coba ID lain.`
+            : e.message
+          : "Tidak bisa menghubungi server. Pastikan backend berjalan di localhost:8000.",
+      );
+    } finally {
+      if (!ctrl.signal.aborted) setLoading(false);
+    }
+  }, []);
 
   if (view === "signin") {
     return (
       <Suspense fallback={<div className="min-h-screen bg-ink" />}>
         <SignInPage
           meta={meta}
+          showcase={showcase}
           loading={loading}
           serverError={error}
-          initialK={k}
           onSubmit={handleSubmit}
           onBack={goLanding}
         />
+      </Suspense>
+    );
+  }
+
+  if (view === "browse" && userId !== null) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-ink" />}>
+        <BrowsePage userId={userId} initial={browse} onSwitchUser={goSignIn} onLogout={logout} />
       </Suspense>
     );
   }
@@ -127,25 +158,16 @@ export default function App() {
       >
         Lewati ke daftar film
       </a>
-      <Nav
-        userId={result?.user_id ?? null}
-        onSignIn={goSignIn}
-        onChangeUser={goSignIn}
-      />
+      <Nav onSignIn={goSignIn} />
       <main>
-        <Hero
-          result={result}
-          showcase={showcase}
-          onSignIn={goSignIn}
-          onChangeUser={goSignIn}
-        />
+        <Hero showcase={showcase} onSignIn={goSignIn} />
         <StatsBand showcase={showcase} />
-        <FilmSection result={result} showcase={showcase} onSignIn={goSignIn} />
+        <FilmSection showcase={showcase} onSignIn={goSignIn} />
         <TopRatedSection showcase={showcase} />
         <PosterParallax showcase={showcase} onSignIn={goSignIn} />
         <Benefits />
         <Faq />
-        <Cta onSignIn={goSignIn} signedIn={result !== null} />
+        <Cta onSignIn={goSignIn} />
       </main>
       <Footer />
     </div>

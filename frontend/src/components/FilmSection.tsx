@@ -1,11 +1,10 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
 import { RANK_PALETTES, ROW_PALETTES } from "../design";
 import { joinMeta, movieTitle, rating, thousands } from "../format";
-import type { RatedMovie, RecommendationResponse, ShowcaseMovie, ShowcaseResponse } from "../types";
+import type { ShowcaseMovie, ShowcaseResponse } from "../types";
 import { Button, Eyebrow, Poster, PosterSkeleton, Tag } from "./ui";
 
 interface Props {
-  result: RecommendationResponse | null;
   showcase: ShowcaseResponse | null;
   onSignIn: () => void;
 }
@@ -14,11 +13,7 @@ interface Props {
 const stagger = (i: number) => ({ "--d": `${Math.min(i, 8) * 70}ms` }) as CSSProperties;
 
 /** Section "01 Film": label JELAJAHI, heading 48/56, intro di kanan, lalu baris-baris poster. */
-export const FilmSection = memo(function FilmSection({ result, showcase, onSignIn }: Props) {
-  const ranked = result?.items.slice(0, 5) ?? [];
-  const rest = result?.items.slice(5) ?? [];
-  const [seed, ...history] = result?.history ?? [];
-
+export const FilmSection = memo(function FilmSection({ showcase, onSignIn }: Props) {
   return (
     <section id="film" aria-labelledby="film-title" className="scroll-mt-24 bg-ink pb-[120px] pt-24 md:pt-[120px]">
       <div className="mx-auto max-w-[1440px] px-5 md:px-20">
@@ -39,10 +34,7 @@ export const FilmSection = memo(function FilmSection({ result, showcase, onSignI
         </div>
       </div>
 
-      {!result ? (
-        <>
-          {showcase && (
-            <>
+      {showcase && (
               <Row
                 className="mt-[68px]"
                 title="Paling banyak ditonton"
@@ -63,89 +55,15 @@ export const FilmSection = memo(function FilmSection({ result, showcase, onSignI
                   ))}
                 </div>
               </Row>
-            </>
-          )}
-          <EmptyRow onSignIn={onSignIn} posters={showcase?.most_watched.slice(5) ?? []} />
-        </>
-      ) : (
-        <div key={result.user_id} className="dissolve">
-          <Row
-            className="mt-[68px]"
-            title="Prediksi tertinggi untukmu"
-            subtitle="5 film dengan prediksi rating tertinggi untukmu"
-            alignEnd
-          >
-            <div className="flex items-end gap-5">
-              {ranked.map((m, i) => (
-                <RankedPoster
-                  key={m.item_id}
-                  index={i}
-                  title={movieTitle(m)}
-                  meta={joinMeta(m.release_year, `★ ${rating(m.predicted_rating)}`)}
-                  imageUrl={m.poster_url}
-                />
-              ))}
-            </div>
-          </Row>
-
-          {rest.length > 0 && (
-            <Row
-              className="mt-[112px]"
-              title="Rekomendasi untukmu"
-              tag={<Tag>PERSONAL</Tag>}
-              subtitle="dipilih dari film-film yang belum kamu beri rating"
-            >
-              <div className="flex gap-3">
-                {rest.map((m, i) => (
-                  <div key={m.item_id} className="reveal" style={stagger(i)}>
-                    <Poster
-                      title={movieTitle(m)}
-                      meta={joinMeta(`#${m.rank}`, m.release_year, `★ ${rating(m.predicted_rating)}`)}
-                      palette={ROW_PALETTES[i % ROW_PALETTES.length]}
-                      imageUrl={m.poster_url}
-                      hoverable
-                    />
-                  </div>
-                ))}
-              </div>
-            </Row>
-          )}
-
-          {seed && (
-            <Row
-              className="mt-[72px]"
-              title="Film yang paling kamu sukai"
-              tag={<Tag>RIWAYAT</Tag>}
-              subtitle={`rating tertinggimu di dataset (sumber: ${result.history_source === "supabase" ? "Supabase" : "CSV lokal"})`}
-            >
-              <div className="flex items-center gap-3">
-                <div className="reveal">
-                  <SeedCard movie={seed} more={history.length} />
-                </div>
-                {history.map((m, i) => (
-                  <div key={m.item_id} className="reveal" style={stagger(i + 1)}>
-                    <Poster
-                      title={movieTitle(m)}
-                      meta={joinMeta(`★ ${rating(m.rating)}`, m.release_year)}
-                      palette={ROW_PALETTES[(i + 3) % ROW_PALETTES.length]}
-                      imageUrl={m.poster_url}
-                      hoverable
-                    />
-                  </div>
-                ))}
-              </div>
-            </Row>
-          )}
-
-        </div>
       )}
+      <EmptyRow onSignIn={onSignIn} posters={showcase?.most_watched.slice(5) ?? []} />
     </section>
   );
 });
 
 /**
  * "Film dengan rating tertinggi": rata-rata rating tertinggi dari data ratings (film dengan sedikit
- * penilai ditimbang turun di backend), dengan poster TMDB. Belum bisa diklik: halaman detail film belum ada.
+ * penilai ditimbang turun di backend), dengan poster TMDB. Detail film bisa dibuka setelah masuk (halaman jelajah).
  */
 export const TopRatedSection = memo(function TopRatedSection({ showcase }: { showcase: ShowcaseResponse | null }) {
   const movies = showcase?.top_rated ?? [];
@@ -272,26 +190,6 @@ function ShowcasePoster({ movie, index, rank }: { movie: ShowcaseMovie; index: n
         imageUrl={movie.poster_url}
         hoverable
       />
-    </div>
-  );
-}
-
-/** Kartu "Seed" (garis putus-putus cream 30%) dari baris "Karena kamu menonton …". */
-function SeedCard({ movie, more }: { movie: RatedMovie; more: number }) {
-  return (
-    <div className="flex h-[252px] w-[168px] shrink-0 flex-col justify-center gap-2 dash-4 rounded-[4px] px-[18px] py-5">
-      <p className="text-[10px] font-bold leading-[1.5] tracking-[1.4px] text-accent">RATING TERTINGGIMU</p>
-      <p className="line-clamp-3 text-[22px] font-bold leading-[1.25] text-cream" title={movieTitle(movie)}>
-        {movieTitle(movie)}
-      </p>
-      <p className="text-[13px] leading-5 text-cream/55">
-        kamu beri ★ {rating(movie.rating)}
-        {more > 0 && (
-          <>
-            <br />→ {more} film favorit lain
-          </>
-        )}
-      </p>
     </div>
   );
 }

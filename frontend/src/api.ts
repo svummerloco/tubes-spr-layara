@@ -1,4 +1,12 @@
-import type { RecommendationResponse, ShowcaseResponse, UsersMeta } from "./types";
+import type {
+  BrowseResponse,
+  MovieDetail,
+  RecommendationResponse,
+  ReviewSaved,
+  ShowcaseResponse,
+  UsersMeta,
+  WatchOut,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -12,9 +20,8 @@ export class ApiError extends Error {
  */
 const cache = new Map<string, unknown>();
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  if (cache.has(path)) return cache.get(path) as T;
-  const res = await fetch(path, { signal, headers: { accept: "application/json" } });
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, { ...init, headers: { accept: "application/json", ...init.headers } });
   if (!res.ok) {
     let detail = `Permintaan gagal (${res.status})`;
     try {
@@ -25,10 +32,23 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     }
     throw new ApiError(res.status, detail);
   }
-  const data = (await res.json()) as T;
+  return (await res.json()) as T;
+}
+
+/** GET yang hasilnya tetap selama tab terbuka (data dataset): disimpan per URL. */
+async function getCached<T>(path: string, signal?: AbortSignal): Promise<T> {
+  if (cache.has(path)) return cache.get(path) as T;
+  const data = await request<T>(path, { signal });
   cache.set(path, data);
   return data;
 }
+
+const send = <T>(method: string, path: string, body?: unknown) =>
+  request<T>(path, {
+    method,
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 
 export function parseUserId(raw: string): number | null {
   const trimmed = raw.trim();
@@ -39,7 +59,15 @@ export function parseUserId(raw: string): number | null {
 
 export const api = {
   recommendations: (userId: number, k: number, signal?: AbortSignal) =>
-    getJson<RecommendationResponse>(`/api/users/${userId}/recommendations?k=${k}`, signal),
-  usersMeta: (signal?: AbortSignal) => getJson<UsersMeta>("/api/users/meta", signal),
-  showcase: (signal?: AbortSignal) => getJson<ShowcaseResponse>("/api/movies/showcase", signal),
+    request<RecommendationResponse>(`/api/users/${userId}/recommendations?k=${k}`, { signal }),
+  usersMeta: (signal?: AbortSignal) => getCached<UsersMeta>("/api/users/meta", signal),
+  showcase: (signal?: AbortSignal) => getCached<ShowcaseResponse>("/api/movies/showcase", signal),
+  // Riwayat tonton & review bisa berubah: selalu diambil ulang.
+  browse: (userId: number, signal?: AbortSignal) => request<BrowseResponse>(`/api/users/${userId}/browse`, { signal }),
+  movie: (itemId: number, userId: number, signal?: AbortSignal) =>
+    request<MovieDetail>(`/api/movies/${itemId}?user_id=${userId}`, { signal }),
+  watch: (userId: number, itemId: number) => send<WatchOut>("POST", `/api/users/${userId}/watched`, { item_id: itemId }),
+  saveReview: (userId: number, itemId: number, rating: number | null, review: string | null) =>
+    send<ReviewSaved>("PUT", `/api/users/${userId}/reviews/${itemId}`, { rating, review }),
+  deleteReview: (userId: number, itemId: number) => send<ReviewSaved>("DELETE", `/api/users/${userId}/reviews/${itemId}`),
 };

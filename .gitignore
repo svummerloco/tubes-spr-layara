@@ -19,6 +19,9 @@ dist/
 datasets/*
 !datasets/README.md
 backend/data/processed/
+# Cache TMDB dan cadangan lokal riwayat tonton/review (dibuat saat server jalan)
+backend/data/cache/
+backend/data/activity/
 backend/models/*
 !backend/models/.gitkeep
 
