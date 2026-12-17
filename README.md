@@ -33,10 +33,15 @@ uvicorn app.main:app --reload        # http://localhost:8000/docs
 
 ## 3. Supabase (opsional, untuk riwayat rating)
 
-1. Jalankan `supabase/schema.sql` di SQL Editor.
-2. `python -m app.recommender.export_supabase` → impor `backend/data/processed/movies.csv` lalu
-   `ratings.csv` lewat Table Editor.
-3. Isi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di `backend/.env`. Tanpa ini backend membaca CSV lokal.
+1. Jalankan `supabase/schema.sql` di SQL Editor (membuat tabel `movies` dan `ratings`, RLS baca saja,
+   dan `grant select` untuk `anon`).
+2. Isi `SUPABASE_DB_URL` (connection string Session pooler) di `backend/.env`, lalu:
+   `python -m app.recommender.export_supabase` dan `python -m app.recommender.import_supabase`.
+   Impor memakai COPY dalam satu transaksi dan mencocokkan jumlah baris dengan CSV
+   (`--replace` untuk mengisi ulang tabel yang sudah berisi).
+3. Isi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` (publishable key) di `backend/.env`. Backend membaca
+   riwayat rating lewat REST API Supabase; kalau Supabase gagal, kosong, atau belum diisi, otomatis
+   memakai CSV lokal. Sumber yang dipakai terlihat di field `history_source` respons API.
 
 ## 4. Frontend
 

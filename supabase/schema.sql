@@ -1,7 +1,7 @@
 -- Layara: skema Supabase. Jalankan di Supabase Dashboard -> SQL Editor.
--- Isi data: jalankan `python -m app.recommender.export_supabase` di backend/, lalu impor
--- backend/data/processed/movies.csv dan ratings.csv lewat Table Editor -> Import data from CSV
--- (movies dulu, baru ratings).
+-- Isi data (dari folder backend/): `python -m app.recommender.export_supabase` lalu
+-- `python -m app.recommender.import_supabase` (butuh SUPABASE_DB_URL di backend/.env; movies dulu,
+-- baru ratings, jumlah baris dicocokkan dengan CSV).
 
 create table if not exists public.movies (
   movie_id integer primary key,          -- movieId Kaggle
@@ -18,6 +18,11 @@ create table if not exists public.ratings (
 );
 
 create index if not exists ratings_user_rating_idx on public.ratings (user_id, rating desc);
+
+-- Project Supabase baru tidak lagi otomatis memberi hak baca tabel baru ke anon, sehingga REST API
+-- membalas 401 "permission denied" walau policy sudah ada. Hanya SELECT yang diberikan.
+grant usage on schema public to anon, authenticated;
+grant select on public.movies, public.ratings to anon, authenticated;
 
 -- Dataset bersifat publik, jadi boleh dibaca siapa pun (anon key).
 -- Tidak ada policy insert/update/delete: penulisan hanya lewat dashboard / service role.
